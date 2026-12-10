@@ -2,6 +2,58 @@
 
 All notable changes to sprezzature-accessibility are documented here.
 
+## [1.6.1] — 2026-12-10
+
+### Fixed
+
+- **A deeply nested page crashed the lint.** The tree walk was a recursive
+  generator, one Python frame per level, so a page of a thousand unclosed
+  `<div>` tags ended on `RecursionError` instead of a report. The walks are
+  iterative now. Once they were, the cascade and the visibility check still
+  climbed to the root from every element: 28 seconds for a page 2,000 deep.
+  Both answers are memoised, and 50,000 levels lint in under two seconds.
+  `tests/test_a_deep_page_is_read_not_crashed.py` counts the lookups rather
+  than timing them.
+- **A UTF-16 page was reported clean without being read.** Every read assumed
+  UTF-8, so a page saved with a UTF-16 byte-order mark decoded to a NUL between
+  every letter and `0 findings`. The lint reads the mark (UTF-8, UTF-16 and
+  UTF-32, either byte order), and `--fix` and `--fix-alt` write the page back
+  in its own encoding, mark included.
+- **Inputs that changed nothing were accepted in silence.** An `--ignore` id
+  that is not a rule is now a usage error (exit 2), a `ValueError` from the
+  library and a 422 over HTTP. A directory holding no HTML exits 2 instead of
+  0, so a CI job pointed at the wrong folder no longer passes. A directory
+  scan finds `.htm`, `.xhtml` and any capitalisation, where it found
+  `*.html` only.
+- **The reading preset could be broken out of.** `--attr` and `--value` were
+  pasted into the CSS as given: a value holding a double quote closed the
+  selector, and the rest became a stylesheet of its own. The attribute name is
+  checked, the value is escaped as a CSS string, a `*/` in it no longer ends
+  the comment, and a spacing of `nan`, `inf` or below zero is refused.
+- **`--fix-alt` looked for root-relative images at the top of the disk.**
+  `/assets/logo.png` is now found under the nearest ancestor of the page that
+  holds it, and `my%20photo.png` is decoded to `my photo.png`. A source with
+  any URL scheme (`blob:`, `mailto:`) is left alone, as remote ones were.
+- **The drafter read an image of any size.** At most 64 MB is read, from disk
+  or a URL; past that the command line answers with a usage error and
+  `POST /v1/alt` with a 413. `--resize` refuses a negative value, as the API
+  did.
+
+### Added
+
+- `POST /v1/fix` (MCP tool `fix_html`) and `POST /v1/reading-css` (MCP tool
+  `reading_css`): the mechanical repair and the reading preset answer over
+  HTTP and MCP, with the command line's options and defaults.
+- `lint_html`, `fix_html`, `severity`, `ALL_RULES` and `build_preset` are
+  exported by the library; `fix_html` is the string engine `fix_file` now
+  calls.
+- `sprezzature-accessibility-lint --list-rules` prints every rule id with its
+  severity, the list `GET /v1/rules` serves.
+- `--format json` gives each finding its severity. The table moved from the
+  HTTP surface into the lint, so the two cannot disagree.
+- `POST /v1/lint` and `POST /v1/fix` refuse an HTML string over ten million
+  characters with a 422.
+
 ## [1.6.0] — 2026-11-27
 
 ### Added

@@ -93,8 +93,12 @@ réel.
   `--measure` règle la longueur de ligne.
 - Sortie texte et JSON, composable avec jq ou tout parseur de CI.
 - Code de sortie 1 sur tout constat, 0 si la page est propre, 2 sur une erreur
-  d'usage (un chemin qui n'existe pas en est une) : utilisable comme porte de
-  pré-commit.
+  d'usage, comme un chemin qui n'existe pas, un répertoire sans fichier `.html`,
+  `.htm` ni `.xhtml`, ou un identifiant passé à `--ignore` qui n'est pas une
+  règle. Utilisable comme porte de pré-commit.
+- Une page enregistrée en UTF-16 ou en UTF-32 est lue d'après sa marque d'ordre
+  des octets (BOM, *byte-order mark*), et une correction la réécrit dans le même
+  encodage.
 - Python 3.10 ou plus récent. Le chemin du lint n'importe que la bibliothèque standard,
   plus `langdetect` s'il est installé (le correcteur de `html-missing-lang` s'en
   sert pour deviner la langue de la page).
@@ -221,16 +225,23 @@ Le même moteur répond sur cinq surfaces.
 ```python
 from pathlib import Path
 
-from sprezzature_accessibility import describe, fix_file, lint_file
+from sprezzature_accessibility import describe, fix_file, fix_html, lint_file, lint_html
 
 for f in lint_file(Path("public/index.html")):
     print(f.line, f.rule, f.message)
 
-applied, skipped, remaining = fix_file(Path("public/index.html"), set(), dry_run=True)
+applied, skipped, remaining = fix_file(Path("public/index.html"), dry_run=True)
+
+# Les deux mêmes sur une chaîne, comme les exécute l'API HTTP
+findings = lint_html('<img src="a.png">')
+fixed, applied, skipped, remaining = fix_html('<html><body><p>Bonjour à tous, voici une page écrite en français.</p></body></html>')
 
 alt = describe("hero.jpg", kind="informative", lang="fr", context="Careers page hero")
 ```
 
+`ALL_RULES` contient les identifiants des règles, et `severity(rule)` dit si une
+règle est une erreur ou un avertissement ; `build_preset()` renvoie le CSS de
+lecture. Un identifiant de `ignored` qui n'est pas une règle lève `ValueError`.
 `KINDS` liste les six fonctions d'image. `describe_long` rédige la description
 longue d'une image complexe. Les noms de la rédaction (`describe`, `describe_long`,
 `detect_lang`, `surrounding_text` et le reste de `__all__`) sont chargés au premier
@@ -251,7 +262,7 @@ make-a11y lint public/                    # l'orthographe historique de la même
 
 | Ce qu'elle fait | Sous-commande | Commande propre |
 |---|---|---|
-| Lint du HTML ; `--fix`, `--fix-alt`, `--dry-run`, `--format`, `--ignore`, `--alt-lang` | `lint` | `sprezzature-accessibility-lint` |
+| Lint du HTML ; `--fix`, `--fix-alt`, `--dry-run`, `--format`, `--ignore`, `--alt-lang`, `--list-rules` | `lint` | `sprezzature-accessibility-lint` |
 | Génère le préréglage CSS de lecture confortable (espacement WCAG 1.4.12, longueur de ligne et alignement 1.4.8) | `reading` (ou `text-spacing`) | `sprezzature-accessibility-reading` (ou `sprezzature-accessibility-text-spacing`) |
 | Rédige le texte alternatif d'une image | `alt` | `sprezzature-accessibility-alt` (alias `make-alt`) |
 | Installe Ollama, le démarre, télécharge `qwen3-vl:8b` | `install-alt` | `sprezzature-accessibility-install-alt` |
@@ -279,6 +290,8 @@ curl -s -X POST localhost:8000/v1/lint \
 | `GET /health` | `health` | `{"status": "ok"}` |
 | `GET /v1/rules` | `list_rules` | Chaque règle, avec sa sévérité |
 | `POST /v1/lint` | `lint_html` | Les constats sur une chaîne HTML, avec le nombre d'erreurs et d'avertissements |
+| `POST /v1/fix` | `fix_html` | Le HTML avec les six corrections mécaniques appliquées (`dry_run` les compte sans rien changer), et les constats restants |
+| `POST /v1/reading-css` | `reading_css` | Le préréglage CSS de lecture confortable, avec les options et les valeurs par défaut de la ligne de commande |
 | `GET /v1/kinds` | `list_kinds` | Les six fonctions d'image, chacune avec son usage |
 | `POST /v1/alt` | `draft_alt_text` | Un texte alternatif rédigé, et une description longue sur demande |
 
@@ -286,9 +299,11 @@ curl -s -X POST localhost:8000/v1/lint \
 compte de l'appelant en ferait un proxy ouvert. `POST /v1/alt` fait exception : son
 `src` est un chemin que le serveur ouvre ou une URL `http(s)` qu'il va chercher,
 donc gardez ce port sur un réseau de confiance ; `docker-compose.yml` ne le publie que sur `127.0.0.1`. Il répond 502 quand le modèle local
-est injoignable, 503 quand il manque à l'installation le client du modèle, et 404
-quand l'image ne peut pas être lue, comme fichier ou comme URL. La documentation
-interactive est sur `/docs`.
+est injoignable, 503 quand il manque à l'installation le client du modèle, 404
+quand l'image ne peut pas être lue, comme fichier ou comme URL, et 413 quand elle
+dépasse 64 Mo. Une liste `ignore` qui nomme une règle inexistante est refusée par
+un 422, comme une chaîne HTML de plus de dix millions de caractères. La
+documentation interactive est sur `/docs`.
 
 Avec Docker, `docker compose up -d` construit l'image et sert l'API sur le port
 8000, avec `./work` monté sur `/work`. `docker compose --profile alt up -d` démarre
@@ -309,9 +324,10 @@ sprezzature-accessibility-mcp                      # 127.0.0.1:8000
 sprezzature-accessibility-mcp --host 0.0.0.0 --port 9000
 ```
 
-Il sert la même application FastAPI, avec le point MCP monté sur `/mcp`. Les cinq
-outils sont les cinq routes ci-dessus, nommés par leur `operation_id` : `health`,
-`list_rules`, `lint_html`, `list_kinds`, `draft_alt_text`. Les valeurs par défaut
+Il sert la même application FastAPI, avec le point MCP monté sur `/mcp`. Les
+outils sont les routes ci-dessus, nommés par leur `operation_id` : `health`,
+`list_rules`, `lint_html`, `fix_html`, `reading_css`, `list_kinds`,
+`draft_alt_text`. Les valeurs par défaut
 viennent de `SPREZZATURE_ACCESSIBILITY_HOST` et `SPREZZATURE_ACCESSIBILITY_PORT`
 quand elles sont définies.
 

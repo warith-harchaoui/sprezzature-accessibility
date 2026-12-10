@@ -34,7 +34,7 @@ sprezzature-accessibility-lint --ignore heading-skip,motion-no-reduce-guard publ
 sprezzature-accessibility-lint --fix --dry-run public/
 ```
 
-Exit code is `0` when no findings, `1` when any finding is present, `2` on a usage error such as a path that does not exist. Pipe-friendly for CI.
+Exit code is `0` when no findings, `1` when any finding is present, `2` on a usage error such as a path that does not exist, a directory with no `.html`, `.htm` or `.xhtml` file, or an `--ignore` id that is not a rule. `--list-rules` prints every id with its severity. A page saved as UTF-16 or UTF-32 is read by its byte-order mark. Pipe-friendly for CI.
 
 ## Rules
 

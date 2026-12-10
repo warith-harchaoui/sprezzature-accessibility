@@ -69,7 +69,7 @@ order, announcement of live regions).
 | **Make**: draft the alt the audit says is missing | `sprezzature-accessibility-lint --fix-alt` | For every `<img>` with no `alt`, drafts one with the local vision model, from the image **and the text around it in that same page**, plus the proper nouns the page uses. Language: `--alt-lang`, else the page's `<html lang>`, else detection on the page text, else the environment locale. Remote or missing images are left alone and reported. Separate from `--fix` on purpose: that one is mechanical, offline and idempotent; this calls a model and writes prose a person should read. |
 | **Make**: draft alt for one image | `sprezzature-accessibility-alt` (alias `make-alt`) | Same engine, one image at a time, with `--kind` (the six purposes of an image defined by the W3C (World Wide Web Consortium, the body that writes the web's standards)), `--context`, `--lang`, `--longdesc`, `--in DOC`, `--vocab`, `--vocab-from`, `--auto-project`, `--resize`, `--no-cache`. Alt text on stdout, capped at 150 characters. |
 | **Make**: opt-in comfortable-reading CSS (Cascading Style Sheets, the language that sets a web page's colours, fonts and layout) for dyslexic readers and everyone else | `sprezzature-accessibility-reading` (first name, still installed: `sprezzature-accessibility-text-spacing`) | Emits the reading preset: the WCAG (Web Content Accessibility Guidelines, the international rules a web page must follow to be usable by people with disabilities) 1.4.12 Text Spacing minimums (line height 1.5, letter spacing 0.12em, word spacing 0.16em, paragraph spacing 2em) for the body-text tags the linter checks, then lines bounded to 70 characters, start-aligned, upright and in their own case (WCAG 1.4.8, British Dyslexia Association style guide). `--measure` sets the line length (0 leaves it), `--spacing-only` prints the 1.4.12 block alone; `--attr`, `--value`, `--out` and one flag per value. No font is set: "dyslexia fonts" have no reading benefit in the studies. |
-| **Audit**: gate before ship | `sprezzature-accessibility-lint` | Twenty-seven static rules over HTML, listed below. Exit 1 on any finding, 0 on a clean run, 2 on a usage error such as a path that does not exist; `--format json` for CI; `--ignore` takes rule ids. |
+| **Audit**: gate before ship | `sprezzature-accessibility-lint` | Twenty-seven static rules over HTML, listed below. Exit 1 on any finding, 0 on a clean run, 2 on a usage error such as a path that does not exist; `--format json` for CI, each finding with its severity; `--ignore` takes rule ids and refuses one that is not a rule; `--list-rules` prints them. |
 
 The twenty-one rules without a fixer are *passed through* by `--fix`: they need
 a content decision nothing here can make for the user. `img-missing-alt` is
@@ -156,7 +156,7 @@ command line exits 1 on any finding, warnings included.
 
 | Trigger | Run |
 |---|---|
-| "a11y lint" / "check this HTML for accessibility" / "static a11y check" | `sprezzature-accessibility-lint <file-or-dir>` (twenty rules, exit 1 on any finding). |
+| "a11y lint" / "check this HTML for accessibility" / "static a11y check" | `sprezzature-accessibility-lint <file-or-dir>` (twenty-seven rules, exit 1 on any finding). |
 | "fix accessibility" | `sprezzature-accessibility-lint --fix <file-or-dir>`, then lint again; report what remains. |
 | "missing alt" on a page / "img has no alt" | `sprezzature-accessibility-lint --fix-alt <file-or-dir>`; tell the user the alt texts are drafts to review. |
 | "alt text" / "describe this image" for one image | `sprezzature-accessibility-alt [--kind informative\|decorative\|functional\|text\|complex\|group] [--lang fr] [--in DOC] [--vocab-from DIR] <src>`. |
@@ -170,7 +170,7 @@ command line exits 1 on any finding, warnings included.
 
 | Surface | Entry point |
 |---|---|
-| Library | `from sprezzature_accessibility import lint_file, fix_file, describe, describe_long, KINDS` |
+| Library | `from sprezzature_accessibility import lint_file, lint_html, fix_file, fix_html, severity, ALL_RULES, build_preset, describe, describe_long, KINDS` |
 | Command line | `sprezzature-accessibility` / `make-a11y` and the per-tool commands above; `sprezzature-accessibility tools` says which tools can run here |
 | HTTP API (FastAPI) | `uvicorn sprezzature_accessibility.api:app`, or `docker compose up -d` (`--profile alt` adds an Ollama container) |
 | MCP (Model Context Protocol, the protocol through which AI agents call tools in English) server | `sprezzature-accessibility-mcp [--host H] [--port P]`, endpoint at `/mcp` |
@@ -181,13 +181,16 @@ The MCP tools are the HTTP routes, named by their `operation_id`:
 | MCP tool | Route | Use |
 |---|---|---|
 | `lint_html` | `POST /v1/lint` | Lint a string of HTML; findings with line, rule, severity, plus error and warning counts. |
-| `list_rules` | `GET /v1/rules` | Every rule id and its severity. Check ids here before passing `ignore`: an unknown id is silently ignored. |
+| `fix_html` | `POST /v1/fix` | The six mechanical fixes applied to a string of HTML, returned with the findings left; `dry_run: true` counts them and changes nothing. |
+| `reading_css` | `POST /v1/reading-css` | The comfortable-reading CSS preset, with the command line's options and defaults. |
+| `list_rules` | `GET /v1/rules` | Every rule id and its severity. Read ids here before passing `ignore`: an unknown id is refused with a 422. |
 | `list_kinds` | `GET /v1/kinds` | The six image purposes, each with what it is for. |
-| `draft_alt_text` | `POST /v1/alt` | Draft alt text (and a long description with `long: true`) for one image; `src` is a path the server opens or a URL it fetches. 502 when the model is unreachable, 503 when the model client is missing from the install, 404 when the image cannot be read. |
+| `draft_alt_text` | `POST /v1/alt` | Draft alt text (and a long description with `long: true`) for one image; `src` is a path the server opens or a URL it fetches. 502 when the model is unreachable, 503 when the model client is missing from the install, 404 when the image cannot be read, 413 over 64 MB. |
 | `health` | `GET /health` | Liveness; use only to diagnose a connection. |
 
-`--fix`, `--fix-alt`, the reading CSS and the model install are
-command-line only: they write to a project or a machine.
+`--fix-alt` and the model install are command-line only: they write to a
+project or a machine. The mechanical repair and the reading CSS answer on
+every surface, as `fix_html` and `reading_css` over HTTP and MCP.
 
 ## W3C image-purpose mapping
 

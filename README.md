@@ -78,8 +78,11 @@ second pass.
   start edge, upright and in its own case. `--spacing-only` prints the spacing
   block alone, as 1.5 did; `--measure` sets the line length.
 - Text and JSON output, composable with jq or any CI parser.
-- Exit code 1 on any finding, 0 on a clean run, 2 on a usage error (a path that
-  does not exist is one): usable as a pre-commit gate.
+- Exit code 1 on any finding, 0 on a clean run, 2 on a usage error such as a path
+  that does not exist, a directory holding no `.html`, `.htm` or `.xhtml` file, or
+  an `--ignore` id that is not a rule. Usable as a pre-commit gate.
+- A page saved as UTF-16 or UTF-32 is read by its byte-order mark, and a fix
+  writes it back in the same encoding.
 - Python 3.10 or later. The lint path imports the standard library only, plus
   `langdetect` when it is installed (the `html-missing-lang` fixer uses it to
   guess the page language).
@@ -203,16 +206,23 @@ The same engine answers on five surfaces.
 ```python
 from pathlib import Path
 
-from sprezzature_accessibility import describe, fix_file, lint_file
+from sprezzature_accessibility import describe, fix_file, fix_html, lint_file, lint_html
 
 for f in lint_file(Path("public/index.html")):
     print(f.line, f.rule, f.message)
 
-applied, skipped, remaining = fix_file(Path("public/index.html"), set(), dry_run=True)
+applied, skipped, remaining = fix_file(Path("public/index.html"), dry_run=True)
+
+# The same two on a string, as the HTTP API runs them
+findings = lint_html('<img src="a.png">')
+fixed, applied, skipped, remaining = fix_html('<html><body><p>Bonjour à tous, voici une page écrite en français.</p></body></html>')
 
 alt = describe("hero.jpg", kind="informative", lang="fr", context="Careers page hero")
 ```
 
+`ALL_RULES` holds the rule ids and `severity(rule)` says whether one is an error or
+a warning; `build_preset()` returns the reading CSS. An id in `ignored` that is
+not a rule raises `ValueError`.
 `KINDS` lists the six image purposes. `describe_long` writes the long description
 of a complex image. The drafting names (`describe`, `describe_long`, `detect_lang`,
 `surrounding_text` and the rest of `__all__`) are loaded on first use, so
@@ -233,7 +243,7 @@ make-a11y lint public/                    # the historical spelling of the same 
 
 | What it does | Sub-command | Own command |
 |---|---|---|
-| Lint HTML; `--fix`, `--fix-alt`, `--dry-run`, `--format`, `--ignore`, `--alt-lang` | `lint` | `sprezzature-accessibility-lint` |
+| Lint HTML; `--fix`, `--fix-alt`, `--dry-run`, `--format`, `--ignore`, `--alt-lang`, `--list-rules` | `lint` | `sprezzature-accessibility-lint` |
 | Emit the comfortable-reading CSS preset (WCAG 1.4.12 spacing, 1.4.8 measure and alignment) | `reading` (or `text-spacing`) | `sprezzature-accessibility-reading` (or `sprezzature-accessibility-text-spacing`) |
 | Draft alt text for one image | `alt` | `sprezzature-accessibility-alt` (alias `make-alt`) |
 | Install Ollama, start it, pull `qwen3-vl:8b` | `install-alt` | `sprezzature-accessibility-install-alt` |
@@ -261,6 +271,8 @@ curl -s -X POST localhost:8000/v1/lint \
 | `GET /health` | `health` | `{"status": "ok"}` |
 | `GET /v1/rules` | `list_rules` | Every rule, with its severity |
 | `POST /v1/lint` | `lint_html` | Findings for a string of HTML, with error and warning counts |
+| `POST /v1/fix` | `fix_html` | The HTML with the six mechanical fixes applied (`dry_run` counts them and changes nothing), and the findings left |
+| `POST /v1/reading-css` | `reading_css` | The comfortable-reading CSS preset, with the command line's options and defaults |
 | `GET /v1/kinds` | `list_kinds` | The six image purposes, each with what it is for |
 | `POST /v1/alt` | `draft_alt_text` | A drafted alt text, and a long description on request |
 
@@ -268,8 +280,10 @@ curl -s -X POST localhost:8000/v1/lint \
 turn it into an open proxy. `POST /v1/alt` is the exception: its `src` is a path the
 server opens or an `http(s)` URL it fetches, so keep that port on a trusted network; `docker-compose.yml` publishes it on `127.0.0.1` only.
 It answers 502 when the local model cannot be reached, 503 when the install is
-missing the model client, and 404 when the image cannot be read, as a file or as a
-URL. Interactive documentation is at `/docs`.
+missing the model client, 404 when the image cannot be read, as a file or as a
+URL, and 413 when it is larger than 64 MB. An `ignore` list naming a rule that
+does not exist is refused with a 422, and so is an HTML string over ten million
+characters. Interactive documentation is at `/docs`.
 
 With Docker, `docker compose up -d` builds the image and serves the API on port
 8000, with `./work` mounted at `/work`. `docker compose --profile alt up -d` also
@@ -289,9 +303,10 @@ sprezzature-accessibility-mcp                      # 127.0.0.1:8000
 sprezzature-accessibility-mcp --host 0.0.0.0 --port 9000
 ```
 
-It serves the same FastAPI app with the MCP endpoint mounted at `/mcp`. The five
-tools are the five routes above, named by their `operation_id`: `health`,
-`list_rules`, `lint_html`, `list_kinds`, `draft_alt_text`. The defaults come from
+It serves the same FastAPI app with the MCP endpoint mounted at `/mcp`. The
+tools are the routes above, named by their `operation_id`: `health`,
+`list_rules`, `lint_html`, `fix_html`, `reading_css`, `list_kinds`,
+`draft_alt_text`. The defaults come from
 `SPREZZATURE_ACCESSIBILITY_HOST` and `SPREZZATURE_ACCESSIBILITY_PORT` when they are
 set.
 
