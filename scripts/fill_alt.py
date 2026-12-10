@@ -37,6 +37,7 @@ import sys
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -112,9 +113,25 @@ def _resolve(document: Path, src: str) -> Path | None:
     over a developer's working tree, and silently reaching out to whatever a
     page happens to link to is not something a lint should do.
     """
-    if re.match(r"^(?:https?:)?//|^data:", src, re.IGNORECASE):
+    if re.match(r"^(?:https?:)?//|^data:|^[a-z][a-z0-9+.-]+:", src, re.IGNORECASE):
         return None
-    candidate = (document.parent / src.split("?")[0].split("#")[0]).resolve()
+    # A URL path, not a file name: ``my%20photo.png`` is ``my photo.png`` on
+    # disk, and was reported missing.
+    relative = unquote(src.split("?")[0].split("#")[0])
+    if not relative.strip():
+        return None
+    if relative.startswith("/"):
+        # Root-relative (``/assets/logo.png``) names the site's root, which is
+        # one of the page's ancestors, never the filesystem's root. It was
+        # joined as given, so ``Path("/assets/logo.png")`` was looked for at
+        # the top of the disk. The nearest ancestor holding the file wins.
+        tail = relative.lstrip("/")
+        for root in document.resolve().parents:
+            candidate = (root / tail).resolve()
+            if candidate.is_file():
+                return candidate
+        return None
+    candidate = (document.parent / relative).resolve()
     return candidate if candidate.is_file() else None
 
 

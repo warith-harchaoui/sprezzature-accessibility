@@ -168,6 +168,8 @@ class Element:
     text: str = ""
     children: list[Element] = field(default_factory=list)
     parent: Element | None = None
+    #: Memo for ``_shown``: ``None`` until asked.
+    shown: bool | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass
@@ -278,9 +280,15 @@ def walk(elem: Element) -> Iterator[Element]:
     Element
         Each descendant in document order.
     """
-    for child in elem.children:
-        yield child
-        yield from walk(child)
+    # An explicit stack, not ``yield from walk(child)``: a recursive generator
+    # costs one Python frame per level, so a page nested a thousand elements
+    # deep (unclosed ``<div>`` tags are enough) raised RecursionError and
+    # crashed the lint with a traceback instead of a report.
+    stack: list[Element] = list(reversed(elem.children))
+    while stack:
+        node = stack.pop()
+        yield node
+        stack.extend(reversed(node.children))
 
 
 def accessible_name(elem: Element) -> str:
@@ -1132,6 +1140,10 @@ class _Cascade:
         self.root = root
         self.rules, self.widths_visible = _style_rules(root)
         self._own: dict[tuple[int, str, int], Value | None] = {}
+        # Memo of the inherited values too, not only the own ones. Without it
+        # every question walked to the root, and the rules ask it of every
+        # element at every breakpoint: a page nested 2,000 deep took 28 s.
+        self._computed: dict[tuple[int, str, int], Value | None] = {}
 
     def own(self, elem: Element, prop: str, bp: int) -> Value | None:
         """The value ``elem`` sets itself for ``prop`` at breakpoint ``bp``."""
@@ -1195,13 +1207,24 @@ class _Cascade:
 
     def computed(self, elem: Element, prop: str, bp: int) -> Value | None:
         """The inherited value: the nearest element, self first, that sets it."""
+        # Climb until a value is found or an ancestor's answer is memoised,
+        # then write that answer back onto every element climbed through.
+        climbed: list[Element] = []
         current: Element | None = elem
+        value: Value | None = None
         while current is not None and current.tag != "root":
+            key = (id(current), prop, bp)
+            if key in self._computed:
+                value = self._computed[key]
+                break
+            climbed.append(current)
             value = self.own(current, prop, bp)
             if value is not None:
-                return value
+                break
             current = current.parent
-        return None
+        for node in climbed:
+            self._computed[(id(node), prop, bp)] = value
+        return value
 
     def font_px(self, elem: Element, bp: int) -> float:
         """The font size in px, 16 when nothing sets it."""
@@ -1236,18 +1259,44 @@ def _visible(elem: Element) -> bool:
 
 def _shown(elem: Element) -> bool:
     """Whether ``elem`` and every ancestor are painted."""
-    return _visible(elem) and all(_visible(a) for a in _ancestors(elem))
+    # Memoised on the element: asked of every element by several rules, the
+    # walk to the root made a deeply nested page quadratic.
+    if elem.shown is not None:
+        return elem.shown
+    climbed: list[Element] = []
+    current: Element | None = elem
+    verdict = True
+    while current is not None and current.tag != "root":
+        if current.shown is not None:
+            verdict = current.shown
+            break
+        climbed.append(current)
+        if not _visible(current):
+            verdict = False
+            break
+        current = current.parent
+    # Every element climbed through lies at or below the one that decided,
+    # so the verdict holds for all of them.
+    for node in climbed:
+        node.shown = verdict
+    return verdict
 
 
 def _words(elem: Element, stop: Callable[[Element], bool]) -> list[str]:
     """Visible words of ``elem``'s subtree, not descending into ``stop`` subtrees."""
     if not _visible(elem):
         return []
-    words = elem.text.split()
-    for child in elem.children:
-        if stop(child) or not _visible(child):
-            continue
-        words.extend(_words(child, stop))
+    # Iterative for the same reason as :func:`walk`: depth is the author's to
+    # choose, the interpreter's recursion limit is not.
+    words: list[str] = []
+    stack: list[Element] = [elem]
+    while stack:
+        node = stack.pop()
+        words.extend(node.text.split())
+        stack.extend(
+            child for child in reversed(node.children)
+            if not stop(child) and _visible(child)
+        )
     return words
 
 
@@ -1925,6 +1974,42 @@ ALL_RULES: dict[str, Callable[..., Any]] = {
     "text-underline-not-link": check_reading_underline,
 }
 
+#: Severity per rule, for the rules that are warnings; every other rule is an
+#: error. Errors lock a visitor out; warnings make the page harder to use. It
+#: lived in the HTTP surface alone until 1.6.1, so ``--format json`` on the
+#: command line could not say which findings a build should fail on.
+WARNING_RULES: frozenset[str] = frozenset({
+    "img-redundant-aria",
+    "color-only-state",
+    "motion-no-reduce-guard",
+    "body-text-tracking-tight",
+    "track-missing-srclang",
+    # Reading comfort (WCAG 1.4.8 is level AAA, the BDA guide is advice):
+    # reported, never treated as a blocking defect.
+    "body-text-justified",
+    "body-text-centered-long",
+    "body-text-italic-long",
+    "body-text-all-caps-long",
+    "body-text-leading-tight",
+    "body-text-line-too-long",
+    "text-underline-not-link",
+})
+
+
+def severity(rule: str) -> str:
+    """``"warning"`` for the rules in :data:`WARNING_RULES`, else ``"error"``."""
+    return "warning" if rule in WARNING_RULES else "error"
+
+
+def unknown_rules(names: set[str]) -> list[str]:
+    """The names in ``names`` that are not rule ids, sorted.
+
+    An ignore list is a dial that must turn something: a misspelt id used to be
+    accepted and suppressed nothing, which looks like a rule that cannot be
+    silenced rather than a typo.
+    """
+    return sorted(name for name in names if name not in ALL_RULES)
+
 
 # ── Auto-fix machinery ────────────────────────────────────────────────────
 
@@ -1936,6 +2021,38 @@ _TAG_RE: re.Pattern[str] = re.compile(r"""<[a-zA-Z][\w:-]*(?:[^<>"']|"[^"]*"|'[^
 _CLASS_ATTR_RE: re.Pattern[str] = re.compile(r"""(?<![-\w])class=(["'])((?:(?!\1).)*)\1""")
 
 
+#: Byte-order marks, longest first: the UTF-32 LE mark begins with the UTF-16
+#: LE one. Each maps to the codec that decodes the rest *and keeps the mark as
+#: U+FEFF*, so the text written back carries the same bytes it came with.
+_BOMS: tuple[tuple[bytes, str], ...] = (
+    (b"\xff\xfe\x00\x00", "utf-32-le"),
+    (b"\x00\x00\xfe\xff", "utf-32-be"),
+    (b"\xef\xbb\xbf", "utf-8"),
+    (b"\xff\xfe", "utf-16-le"),
+    (b"\xfe\xff", "utf-16-be"),
+)
+
+
+def source_encoding(head: bytes) -> str:
+    """The codec a page's first bytes announce: its byte-order mark, else UTF-8.
+
+    A page saved as UTF-16 (Windows editors still offer it, and the HTML
+    standard reads the mark before anything else) used to be decoded as UTF-8
+    with errors ignored, which left a NUL between every letter: no tag
+    parsed, and the lint reported ``0 findings`` on a page it had not read.
+    """
+    for mark, codec in _BOMS:
+        if head.startswith(mark):
+            return codec
+    return "utf-8"
+
+
+def _file_encoding(path: Path) -> str:
+    """:func:`source_encoding` of the file at ``path``."""
+    with path.open("rb") as handle:
+        return source_encoding(handle.read(4))
+
+
 def read_source(path: Path) -> str:
     """Read an HTML file so that :func:`write_source` gives its bytes back.
 
@@ -1944,15 +2061,22 @@ def read_source(path: Path) -> str:
     with ``errors="ignore"`` and write back what was left: on a Latin-1 page
     every accented letter vanished, even when no fix applied, and a CRLF file
     came out LF. A read for the lint alone can drop such a byte; a read that
-    will be written back cannot.
+    will be written back cannot. The codec follows the byte-order mark, which
+    stays in the text as U+FEFF.
     """
-    with path.open(encoding="utf-8", errors="surrogateescape", newline="") as handle:
+    encoding = _file_encoding(path)
+    with path.open(encoding=encoding, errors="surrogateescape", newline="") as handle:
         return handle.read()
 
 
 def write_source(path: Path, text: str) -> None:
-    """Write text obtained from :func:`read_source`, byte for byte."""
-    with path.open("w", encoding="utf-8", errors="surrogateescape", newline="") as handle:
+    """Write text obtained from :func:`read_source`, byte for byte.
+
+    The codec is read again off the file being replaced, so a UTF-16 page
+    stays UTF-16 rather than coming back as UTF-8 behind a stale mark.
+    """
+    encoding = _file_encoding(path) if path.exists() else "utf-8"
+    with path.open("w", encoding=encoding, errors="surrogateescape", newline="") as handle:
         handle.write(text)
 
 
@@ -2138,46 +2262,43 @@ RULE_FIXERS: dict[str, Callable[..., Any]] = {
 MAX_FIX_ITERATIONS: int = 3
 
 
-def fix_file(
-    path: Path, ignored: set[str], *, dry_run: bool = False
-) -> tuple[int, int, list[Finding]]:
+def fix_html(
+    html: str, ignored: set[str] | None = None, *, dry_run: bool = False
+) -> tuple[str, int, int, list[Finding]]:
     """
-    Apply mechanical accessibility fixes to one HTML file in place.
+    Apply the mechanical accessibility fixes to a string of HTML.
 
-    Idempotent: a second invocation against a fixed file applies
-    zero edits. Iterates the lint→fix loop up to
-    :data:`MAX_FIX_ITERATIONS` times — no current fixer introduces
-    new findings, but the cap leaves headroom for future additions.
+    The engine behind :func:`fix_file`, split out in 1.6.1 so the HTTP and MCP
+    surfaces can repair markup that never touches disk, as they already lint
+    it. Idempotent: a second pass over its output applies zero edits. Iterates
+    the lint→fix loop up to :data:`MAX_FIX_ITERATIONS` times.
 
     Parameters
     ----------
-    path : Path
-        File to repair.
-    ignored : set of str
-        Rule ids to suppress (passed through to :func:`lint_file`).
+    html : str
+        HTML source.
+    ignored : set of str, optional
+        Rule ids to suppress (passed through to :func:`lint_html`).
     dry_run : bool, default False
-        If ``True``, never write to disk — just compute and return
-        the would-be counts.
+        If ``True``, return ``html`` unchanged with the would-be counts.
 
     Returns
     -------
-    (int, int, list of Finding)
-        ``(applied, skipped, remaining)`` — number of edits that
-        landed, count of findings with no fixer, and the residual
-        findings after the final write.
+    (str, int, int, list of Finding)
+        ``(fixed, applied, skipped, remaining)``: the repaired text, number
+        of edits that landed, count of findings with no fixer, and the
+        findings left in the repaired text (the findings of ``html`` itself
+        on a dry run).
     """
-    raw: str = read_source(path)
     # ``split``, not ``splitlines``: the latter also breaks on a form feed or a
     # U+2028, which the parser's line numbers do not count, and the join below
     # would turn them into newlines.
-    bare_lines: list[str] = raw.split("\n")
-    written: str = raw
+    bare_lines: list[str] = html.split("\n")
     applied: int = 0
     skipped: int = 0
-    skipped_seen: bool = False
 
     if dry_run:
-        findings: list[Finding] = lint_file(path, ignored)
+        findings: list[Finding] = lint_html(html, ignored)
         for f in findings:
             fixer = RULE_FIXERS.get(f.rule)
             if fixer is None:
@@ -2186,19 +2307,11 @@ def fix_file(
             shadow: list[str] = bare_lines[:]
             if fixer(shadow, f):
                 applied += 1
-        return applied, skipped, findings
+        return html, applied, skipped, findings
 
-    def write_if_changed() -> None:
-        """Write the working lines back, and leave an unchanged file untouched."""
-        nonlocal written
-        new_text: str = "\n".join(bare_lines)
-        if new_text != written:
-            write_source(path, new_text)
-            written = new_text
-
+    skipped_seen: bool = False
     for _ in range(MAX_FIX_ITERATIONS):
-        write_if_changed()
-        findings = lint_file(path, ignored)
+        findings = lint_html("\n".join(bare_lines), ignored)
         round_applied: int = 0
         round_skipped: int = 0
         for f in findings:
@@ -2214,8 +2327,41 @@ def fix_file(
             skipped_seen = True
         if round_applied == 0:
             break
-    write_if_changed()
-    remaining: list[Finding] = lint_file(path, ignored)
+    fixed: str = "\n".join(bare_lines)
+    return fixed, applied, skipped, lint_html(fixed, ignored)
+
+
+def fix_file(
+    path: Path, ignored: set[str] | None = None, *, dry_run: bool = False
+) -> tuple[int, int, list[Finding]]:
+    """
+    Apply mechanical accessibility fixes to one HTML file in place.
+
+    Reads with :func:`read_source`, repairs with :func:`fix_html`, and writes
+    back with :func:`write_source` only when something changed, so an
+    untouched file keeps its bytes and its modification time.
+
+    Parameters
+    ----------
+    path : Path
+        File to repair.
+    ignored : set of str, optional
+        Rule ids to suppress. Default: suppress nothing.
+    dry_run : bool, default False
+        If ``True``, never write to disk — just compute and return
+        the would-be counts.
+
+    Returns
+    -------
+    (int, int, list of Finding)
+        ``(applied, skipped, remaining)`` — number of edits that
+        landed, count of findings with no fixer, and the residual
+        findings after the final write.
+    """
+    raw: str = read_source(path)
+    fixed, applied, skipped, remaining = fix_html(raw, ignored, dry_run=dry_run)
+    if not dry_run and fixed != raw:
+        write_source(path, fixed)
     return applied, skipped, remaining
 
 
@@ -2250,8 +2396,15 @@ def lint_html(html: str, ignored: set[str] | None = None) -> list[Finding]:
     ['img-missing-alt']
     """
     ignored = ignored or set()
+    unknown = unknown_rules(ignored)
+    if unknown:
+        raise ValueError(
+            f"unknown rule id(s) to ignore: {', '.join(unknown)}. "
+            f"Known ids: {', '.join(sorted(ALL_RULES))}."
+        )
     parser = TreeBuilder()
-    parser.feed(html)
+    # A byte-order mark kept by the decoder is not text on the page.
+    parser.feed(html.removeprefix("\ufeff"))
     parser.close()
 
     findings: list[Finding] = []
@@ -2298,7 +2451,13 @@ def lint_file(path: Path, ignored: set[str] | None = None) -> list[Finding]:
     list of Finding
         All findings from the enabled rules, deduplicated by (rule, line).
     """
-    return lint_html(path.read_text(encoding="utf-8", errors="ignore"), ignored)
+    data = path.read_bytes()
+    return lint_html(data.decode(source_encoding(data[:4]), errors="ignore"), ignored)
+
+
+#: File name endings read as HTML when a directory is linted, compared
+#: without regard to case.
+HTML_SUFFIXES: frozenset[str] = frozenset({".html", ".htm", ".xhtml"})
 
 
 def collect_targets(target: Path) -> list[Path]:
@@ -2313,11 +2472,18 @@ def collect_targets(target: Path) -> list[Path]:
     Returns
     -------
     list of Path
-        Every ``.html`` file at or under ``target``.
+        ``target`` itself when it is a file, else every file at or under it
+        whose suffix is in :data:`HTML_SUFFIXES`.
     """
     if target.is_file():
         return [target]
-    return sorted(target.rglob("*.html"))
+    # Every spelling of an HTML file name, not ``*.html`` alone: a directory of
+    # ``.htm`` pages, or of ``INDEX.HTML`` from a case-insensitive disk, was
+    # reported as holding no HTML at all.
+    return sorted(
+        path for path in target.rglob("*")
+        if path.suffix.lower() in HTML_SUFFIXES and path.is_file()
+    )
 
 
 def _build_cli() -> Any:
@@ -2329,6 +2495,14 @@ def _build_cli() -> Any:
     """
     import click
     from _click import sprezzature_command
+
+    def _list_rules(ctx: click.Context, _param: click.Parameter, value: bool) -> None:
+        """Print every rule id with its severity, then stop (``--list-rules``)."""
+        if not value or ctx.resilient_parsing:
+            return
+        for name in sorted(ALL_RULES):
+            click.echo(f"{name}\t{severity(name)}")
+        ctx.exit(0)
 
     @sprezzature_command(
         name="sprezzature-accessibility-lint",
@@ -2345,6 +2519,17 @@ def _build_cli() -> Any:
     # ``exists=True``: a path with a typo in it used to print "No HTML files
     # found" and exit 0, so a CI step pointing at the wrong folder stayed green.
     @click.argument("target", type=click.Path(exists=True, path_type=Path))
+    @click.option(
+        "--list-rules",
+        is_flag=True,
+        expose_value=False,
+        is_eager=True,
+        callback=_list_rules,
+        help=(
+            "Print every rule id and its severity (error or warning), one per "
+            "line, and exit. The names --ignore accepts; GET /v1/rules over HTTP."
+        ),
+    )
     @click.option(
         "--format",
         "format_",
@@ -2428,10 +2613,20 @@ def _build_cli() -> Any:
         )
 
         ignored: set[str] = {r.strip() for r in args.ignore.split(",") if r.strip()}
+        unknown = unknown_rules(ignored)
+        if unknown:
+            raise click.BadParameter(
+                f"unknown rule id(s): {', '.join(unknown)}. "
+                f"Known ids: {', '.join(sorted(ALL_RULES))}.",
+                param_hint="--ignore",
+            )
         paths = collect_targets(args.target)
         if not paths:
-            sys.stderr.write(f"No HTML files found under {args.target}\n")
-            return 0
+            # A usage error, not a clean run: a CI job pointed at the wrong
+            # directory used to exit 0 and pass while linting nothing.
+            raise click.UsageError(
+                f"no HTML file (*.html, *.htm, *.xhtml) under {args.target}"
+            )
 
         # ── Drafting pass ─────────────────────────────────────────────────
         # Runs before the mechanical pass so the alt it writes is visible to the
@@ -2493,7 +2688,8 @@ def _build_cli() -> Any:
                         "skipped": total_skipped,
                         "findings_total": len(total_remaining),
                         "findings": [
-                            {"rule": f.rule, "line": f.line, "message": f.message}
+                            {"rule": f.rule, "line": f.line,
+                             "severity": severity(f.rule), "message": f.message}
                             for f in total_remaining
                         ],
                     },
@@ -2532,7 +2728,8 @@ def _build_cli() -> Any:
             report.append({
                 "file": str(path),
                 "findings": [
-                    {"rule": f.rule, "line": f.line, "message": f.message}
+                    {"rule": f.rule, "line": f.line,
+                     "severity": severity(f.rule), "message": f.message}
                     for f in findings
                 ],
             })

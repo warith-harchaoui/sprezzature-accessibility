@@ -75,7 +75,7 @@ from sprezzature_accessibility_scripts.alt_from_ollama import run
 )
 @click.option(
     "--resize",
-    type=int,
+    type=click.IntRange(min=0),
     default=1024,
     show_default=True,
     help="Downscale long edge to N px before sending (Pillow). 0 disables.",

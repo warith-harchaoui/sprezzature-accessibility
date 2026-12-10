@@ -61,6 +61,7 @@ Author
 from __future__ import annotations
 
 import base64
+import errno
 import hashlib
 import io
 import locale
@@ -609,6 +610,22 @@ def prompt_for(kind: str, lang: str, context: str = "") -> str:
 
 # ── Image loading + optional downscale ──────────────────────────────────────
 
+#: Largest image the drafter reads, in bytes. A photograph straight off a
+#: camera is 10 to 30 MB; the model is sent at most 1024 px of it anyway.
+#: Without a cap, a URL that kept streaming filled memory before the model was
+#: ever asked.
+MAX_IMAGE_BYTES: int = 64 * 1024 * 1024
+
+
+def _too_large(src: str) -> OSError:
+    """The error for an image over :data:`MAX_IMAGE_BYTES`, as an ``OSError``."""
+    return OSError(
+        errno.EFBIG,
+        f"image larger than {MAX_IMAGE_BYTES // (1024 * 1024)} MB, not read",
+        src,
+    )
+
+
 def load_image_bytes(src: str) -> bytes:
     """
     Load the bytes of an image from a local path or an HTTP(S) URL.
@@ -628,14 +645,21 @@ def load_image_bytes(src: str) -> bytes:
     urllib.error.URLError
         On any network failure during URL fetch.
     OSError
-        On any filesystem failure during local read.
+        On any filesystem failure during local read, and with
+        ``errno.EFBIG`` when the image exceeds :data:`MAX_IMAGE_BYTES`.
     """
     if re.match(r"^https?://", src, re.I):
         # ``urllib`` is preferred over ``requests`` here because it streams from
         # the response object directly and avoids an extra dependency boundary.
+        # One byte past the cap is read, so an image exactly at the cap passes.
         with urllib.request.urlopen(src, timeout=10) as resp:
-            return resp.read()
-    return Path(src).read_bytes()
+            data: bytes = resp.read(MAX_IMAGE_BYTES + 1)
+    else:
+        with Path(src).open("rb") as handle:
+            data = handle.read(MAX_IMAGE_BYTES + 1)
+    if len(data) > MAX_IMAGE_BYTES:
+        raise _too_large(src)
+    return data
 
 
 def maybe_resize(data: bytes, max_edge: int) -> bytes:

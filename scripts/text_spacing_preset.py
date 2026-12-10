@@ -87,6 +87,8 @@ Author
 
 from __future__ import annotations
 
+import math
+import re
 import sys
 from pathlib import Path
 
@@ -109,6 +111,50 @@ READING_TAGS: frozenset[str] = BODY_TEXT_TAGS - {"td"}
 #: The measure the reading block sets, in characters. The BDA style guide
 #: asks for 60 to 70; WCAG 1.4.8 allows up to 80.
 DEFAULT_MEASURE_CH: int = 70
+
+#: What an attribute name may be in the toggle selector: an HTML attribute
+#: name as people write them (``data-text-spacing``, ``data-reading-mode``).
+_ATTR_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_.:-]*\Z")
+
+
+def _toggle(attr: str, value: str) -> str:
+    """The attribute selector ``[attr="value"]``, refusing what would break out.
+
+    Both were pasted into the CSS as given until 1.6.1, so a value holding a
+    double quote closed the selector and the rest of it became CSS of its own:
+    ``--value 'x"] {} body {display: none} [a="'`` printed a stylesheet that
+    hides the page. The name is checked against :data:`_ATTR_RE`; the value is
+    written as a CSS string, its quotes and backslashes escaped.
+
+    Raises
+    ------
+    ValueError
+        When ``attr`` is not an attribute name.
+    """
+    if not _ATTR_RE.match(attr):
+        raise ValueError(
+            f"attribute name {attr!r} is not one: use letters, digits, '-', "
+            f"'_', '.' or ':', starting with a letter (e.g. data-text-spacing)."
+        )
+    escaped = (
+        value.replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("\n", "\\a ")
+        .replace("\r", "\\d ")
+    )
+    return f'[{attr}="{escaped}"]'
+
+
+def _checked_lengths(**lengths: float) -> None:
+    """Refuse a spacing that is not a finite, non-negative number.
+
+    ``float("nan")`` and ``float("inf")`` are floats, so the command line took
+    them and printed ``line-height: nan;``, which a browser drops without a
+    word: the preset looked applied and was not.
+    """
+    for name, number in lengths.items():
+        if not math.isfinite(number) or number < 0:
+            raise ValueError(f"{name} must be a finite number ≥ 0, not {number!r}.")
 
 
 def build_css(
@@ -144,11 +190,21 @@ def build_css(
     str
         A complete, deterministic CSS block ending in a newline.
     """
-    body_selector = ",\n".join(f'[{attr}="{value}"] {tag}' for tag in sorted(BODY_TEXT_TAGS))
-    paragraph_selector = ",\n".join(f'[{attr}="{value}"] {tag}' for tag in sorted(PARAGRAPH_TAGS))
+    toggle = _toggle(attr, value)
+    # A value may hold ``*/``, harmless inside the selector's quotes but the
+    # end of the comment that names it.
+    in_comment = toggle.replace("*/", "* /")
+    _checked_lengths(
+        line_height=line_height,
+        letter_spacing_em=letter_spacing_em,
+        word_spacing_em=word_spacing_em,
+        paragraph_spacing_em=paragraph_spacing_em,
+    )
+    body_selector = ",\n".join(f"{toggle} {tag}" for tag in sorted(BODY_TEXT_TAGS))
+    paragraph_selector = ",\n".join(f"{toggle} {tag}" for tag in sorted(PARAGRAPH_TAGS))
     return (
         f"/* Comfortable reading: WCAG 1.4.12 Text Spacing minimums, opt-in via\n"
-        f'   [{attr}="{value}"]. Pairs with the body-text-tracking-tight audit\n'
+        f"   {in_comment}. Pairs with the body-text-tracking-tight audit\n"
         f"   rule in sprezzature-accessibility/scripts/lint_a11y.py. */\n"
         f"{body_selector} {{\n"
         f"  line-height: {line_height};\n"
@@ -185,7 +241,8 @@ def build_reading_css(
     str
         A deterministic CSS block ending in a newline.
     """
-    selector = ",\n".join(f'[{attr}="{value}"] {tag}' for tag in sorted(READING_TAGS))
+    toggle = _toggle(attr, value)
+    selector = ",\n".join(f"{toggle} {tag}" for tag in sorted(READING_TAGS))
     measure = f"  max-width: {measure_ch}ch;\n" if measure_ch > 0 else ""
     return (
         f"/* Reading: WCAG 1.4.8 Visual Presentation and the British Dyslexia\n"
@@ -334,16 +391,19 @@ def _cli(
     out: Path | None,
 ) -> int:
     """Write the preset to *out*, or to stdout."""
-    css = build_preset(
-        attr=attr,
-        value=value,
-        line_height=line_height,
-        letter_spacing_em=letter_spacing,
-        word_spacing_em=word_spacing,
-        paragraph_spacing_em=paragraph_spacing,
-        measure_ch=measure,
-        spacing_only=spacing_only,
-    )
+    try:
+        css = build_preset(
+            attr=attr,
+            value=value,
+            line_height=line_height,
+            letter_spacing_em=letter_spacing,
+            word_spacing_em=word_spacing,
+            paragraph_spacing_em=paragraph_spacing,
+            measure_ch=measure,
+            spacing_only=spacing_only,
+        )
+    except ValueError as exc:
+        raise click.UsageError(str(exc)) from exc
     if out:
         out.write_text(css, encoding="utf-8")
         sys.stderr.write(f"Wrote {out}\n")
