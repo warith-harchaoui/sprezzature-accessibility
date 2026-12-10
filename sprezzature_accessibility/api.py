@@ -14,6 +14,8 @@ What ships here
 - ``GET  /health``: a liveness probe.
 - ``GET  /v1/rules``: every rule this build knows, with its severity.
 - ``POST /v1/lint``: lint a string of HTML and return the findings.
+- ``POST /v1/fix``: apply the mechanical fixes to a string of HTML.
+- ``POST /v1/reading-css``: the comfortable-reading CSS preset.
 - ``GET  /v1/kinds``: the six image purposes.
 - ``POST /v1/alt``: draft alt text for one image with the local model.
 
@@ -51,6 +53,7 @@ Author
 
 from __future__ import annotations
 
+import errno
 import sys
 from pathlib import Path
 from typing import Literal
@@ -81,29 +84,10 @@ if not _SCRIPTS.is_dir():  # pragma: no cover - installed layout
 
     _SCRIPTS = Path(sprezzature_accessibility_scripts.__file__).resolve().parent
 sys.path.insert(0, str(_SCRIPTS))
-from lint_a11y import ALL_RULES, lint_html  # noqa: E402
+from lint_a11y import ALL_RULES, fix_html, lint_html, severity, unknown_rules  # noqa: E402
+from text_spacing_preset import DEFAULT_MEASURE_CH, build_preset  # noqa: E402
 
 from . import __version__ as _VERSION  # noqa: E402
-
-#: Severity per rule. Errors lock a visitor out; warnings make the page
-#: harder to use. The split is the linter's own, surfaced here so a caller
-#: can fail a build on errors alone.
-_SEVERITY: dict[str, str] = {
-    "img-redundant-aria": "warning",
-    "color-only-state": "warning",
-    "motion-no-reduce-guard": "warning",
-    "body-text-tracking-tight": "warning",
-    "track-missing-srclang": "warning",
-    # Reading comfort (WCAG 1.4.8 is level AAA, the BDA guide is advice):
-    # reported, never treated as a blocking defect by the API.
-    "body-text-justified": "warning",
-    "body-text-centered-long": "warning",
-    "body-text-italic-long": "warning",
-    "body-text-all-caps-long": "warning",
-    "body-text-leading-tight": "warning",
-    "body-text-line-too-long": "warning",
-    "text-underline-not-link": "warning",
-}
 
 app = FastAPI(
     title="sprezzature Accessibility API",
@@ -117,14 +101,59 @@ app = FastAPI(
 )
 
 
+#: Longest HTML accepted in one request, in characters. A 7 MB page lints in
+#: about ten seconds; the cap keeps one request from holding a worker for
+#: minutes, and is far above any page a person writes by hand.
+MAX_HTML_CHARS: int = 10_000_000
+
+
 class LintRequest(BaseModel):
     """Body for ``POST /v1/lint``."""
 
-    html: str = Field(description="HTML source. A fragment is fine; no document wrapper required.")
+    html: str = Field(
+        max_length=MAX_HTML_CHARS,
+        description="HTML source. A fragment is fine; no document wrapper required.",
+    )
     ignore: list[str] = Field(
         default_factory=list,
-        description="Rule identifiers to suppress, e.g. [\"color-only-state\"].",
+        description=(
+            "Rule identifiers to suppress, e.g. [\"color-only-state\"]. An id "
+            "that is not a rule is refused with a 422, never silently dropped."
+        ),
     )
+
+
+def _checked_ignore(ignore: list[str]) -> set[str]:
+    """The ignore list as a set, or a 422 naming the ids that are not rules."""
+    ignored = set(ignore)
+    unknown = unknown_rules(ignored)
+    if unknown:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"unknown rule id(s) in ignore: {', '.join(unknown)}. "
+                f"GET /v1/rules lists the known ones."
+            ),
+        )
+    return ignored
+
+
+def _rows(findings: list) -> dict:
+    """Findings as JSON rows, with counts by severity."""
+    rows = [
+        {
+            "line": f.line,
+            "rule": f.rule,
+            "severity": severity(f.rule),
+            "message": f.message,
+        }
+        for f in findings
+    ]
+    return {
+        "findings": rows,
+        "errors": sum(1 for r in rows if r["severity"] == "error"),
+        "warnings": sum(1 for r in rows if r["severity"] == "warning"),
+    }
 
 
 @app.get(
@@ -158,8 +187,8 @@ def rules() -> dict:
     Every rule this build knows, with its severity.
 
     Call this to answer "what do you actually check", and before using
-    `lint_html`'s `ignore` list -- a rule id that does not exist is silently
-    ignored, so suppressing a finding by a guessed name suppresses nothing.
+    `lint_html`'s `ignore` list -- a rule id that does not exist is refused,
+    so read the names here rather than guess them.
     It also draws the boundary honestly: what is not in this list is not
     checked, and a clean lint is not a claim of WCAG conformance.
 
@@ -170,7 +199,7 @@ def rules() -> dict:
     """
     return {
         "rules": [
-            {"id": name, "severity": _SEVERITY.get(name, "error")}
+            {"id": name, "severity": severity(name)}
             for name in sorted(ALL_RULES)
         ]
     }
@@ -208,21 +237,105 @@ def lint(request: LintRequest) -> dict:
         ``findings`` (line, rule, severity, message), plus counts by
         severity so a caller can fail a build on ``errors`` alone.
     """
-    findings = lint_html(request.html, set(request.ignore))
-    rows = [
-        {
-            "line": f.line,
-            "rule": f.rule,
-            "severity": _SEVERITY.get(f.rule, "error"),
-            "message": f.message,
-        }
-        for f in findings
-    ]
-    return {
-        "findings": rows,
-        "errors": sum(1 for r in rows if r["severity"] == "error"),
-        "warnings": sum(1 for r in rows if r["severity"] == "warning"),
-    }
+    return _rows(lint_html(request.html, _checked_ignore(request.ignore)))
+
+
+class FixRequest(LintRequest):
+    """Body for ``POST /v1/fix``: the markup, rules to leave alone, and a preview switch."""
+
+    dry_run: bool = Field(
+        default=False,
+        description=(
+            "Count the fixes that would apply and return the HTML unchanged, "
+            "as `--dry-run` does on the command line."
+        ),
+    )
+
+
+@app.post(
+    "/v1/fix",
+    tags=["actions"],
+    operation_id="fix_html",
+    summary="Repair the mechanical accessibility faults in a page's HTML",
+)
+def fix(request: FixRequest) -> dict:
+    """
+    Apply the six mechanical fixes to a string of HTML and return it.
+
+    The same repair as `sprezzature-accessibility-lint --fix`: add `lang` to
+    `<html>` (detected from the page text), drop redundant `role` and
+    `aria-hidden` from a decorative image, demote a positive `tabindex` to 0,
+    take `aria-hidden` off a control a keyboard reaches, add the
+    reduced-motion guard to an animation, and remove tight tracking from body
+    text. Idempotent. Every other finding (an empty button, a missing label,
+    a skipped heading) needs a human and is returned in `findings`.
+
+    Returns
+    -------
+    dict
+        ``html`` (repaired, or unchanged on a dry run), ``applied``,
+        ``skipped`` (findings with no fixer), and the remaining findings with
+        counts by severity.
+    """
+    fixed, applied, skipped, remaining = fix_html(
+        request.html, _checked_ignore(request.ignore), dry_run=request.dry_run
+    )
+    return {"html": fixed, "applied": applied, "skipped": skipped, **_rows(remaining)}
+
+
+class ReadingRequest(BaseModel):
+    """Body for ``POST /v1/reading-css``; every field has the command line's default."""
+
+    attr: str = Field(default="data-text-spacing", description="Toggle attribute name.")
+    value: str = Field(default="comfortable", description="Toggle attribute value.")
+    line_height: float = Field(default=1.5, ge=0, description="WCAG 1.4.12 minimum: 1.5.")
+    letter_spacing: float = Field(default=0.12, ge=0, description="In em. WCAG 1.4.12 minimum: 0.12.")
+    word_spacing: float = Field(default=0.16, ge=0, description="In em. WCAG 1.4.12 minimum: 0.16.")
+    paragraph_spacing: float = Field(default=2.0, ge=0, description="In em. WCAG 1.4.12 minimum: 2.0.")
+    measure: int = Field(
+        default=DEFAULT_MEASURE_CH, ge=0,
+        description="Longest line, in characters (ch). 0 leaves the width alone.",
+    )
+    spacing_only: bool = Field(
+        default=False, description="Only the WCAG 1.4.12 text-spacing block."
+    )
+
+
+@app.post(
+    "/v1/reading-css",
+    tags=["actions"],
+    operation_id="reading_css",
+    summary="Write the opt-in comfortable-reading CSS for dyslexic readers",
+)
+def reading_css(request: ReadingRequest) -> dict[str, str]:
+    """
+    The CSS preset `sprezzature-accessibility-reading` prints, as a string.
+
+    WCAG 1.4.12 text spacing (line height, letter, word and paragraph
+    spacing), then lines bounded to `measure` characters, start-aligned,
+    upright and in their own case, all switched on by
+    `[attr="value"]` on an ancestor. The make-side counterpart of the
+    `body-text-*` reading rules.
+
+    Returns
+    -------
+    dict
+        ``{"css": ...}``. A 422 when ``attr`` is not an attribute name.
+    """
+    try:
+        css = build_preset(
+            attr=request.attr,
+            value=request.value,
+            line_height=request.line_height,
+            letter_spacing_em=request.letter_spacing,
+            word_spacing_em=request.word_spacing,
+            paragraph_spacing_em=request.paragraph_spacing,
+            measure_ch=request.measure,
+            spacing_only=request.spacing_only,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"css": css}
 
 
 @app.get("/docs-redirect", include_in_schema=False)
@@ -379,7 +492,8 @@ def draft_alt_text(request: AltRequest) -> AltResponse:
         request. Reported as a gateway error rather than a server error
         because the failure is upstream of this process, and the fix is to
         start Ollama rather than to retry here. ``404`` when the image
-        cannot be read, as a file or as a URL.
+        cannot be read, as a file or as a URL; ``413`` when it is larger
+        than the drafter reads (64 MB).
     """
     if not _ALT_READY:
         raise HTTPException(
@@ -449,6 +563,8 @@ def draft_alt_text(request: AltRequest) -> AltResponse:
         # URLError, and a directory is an IsADirectoryError. Both are OSError
         # and both were a bare 500. The model's own failures do not arrive
         # here: the engine turns them into the SystemExit above.
+        if exc.errno == errno.EFBIG:
+            raise HTTPException(status_code=413, detail=str(exc)) from exc
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     return AltResponse(alt=alt, long=long_text, lang=language, kind=request.kind)

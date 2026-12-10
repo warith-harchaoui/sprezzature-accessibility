@@ -3,8 +3,8 @@ sprezzature-accessibility — Model Context Protocol (MCP) surface.
 
 Adapter that republishes the FastAPI app in :mod:`sprezzature_accessibility.api`
 as MCP tools, so any MCP-aware host — an agent runtime, an IDE integration,
-a custom shell — can call ``health`` / ``list_rules`` / ``lint_html`` /
-``list_kinds`` / ``draft_alt_text`` as first-class tools instead of guessing
+a custom shell — can call ``health`` / ``list_rules`` / ``lint_html`` / ``fix_html`` /
+``reading_css`` / ``list_kinds`` / ``draft_alt_text`` as first-class tools instead of guessing
 at a shell command. Uses :mod:`fastapi_mcp` (https://github.com/tadata-org/fastapi_mcp):
 one wrapper over the whole existing HTTP surface, so the routes serve both
 plain HTTP callers and MCP hosts without being written twice.
@@ -39,7 +39,8 @@ Then run the MCP server::
 Usage Example
 -------------
 >>> # Register the MCP endpoint in your client. It publishes:
->>> #   health / list_rules / lint_html / list_kinds / draft_alt_text
+>>> #   health / list_rules / lint_html / fix_html / reading_css /
+>>> #   list_kinds / draft_alt_text
 >>> # ...with the same argument names as the FastAPI routes.
 
 Author

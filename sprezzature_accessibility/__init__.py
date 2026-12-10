@@ -26,7 +26,7 @@ halves of one job, and splitting them across two packages meant the
 audit could only ever say what was wrong.
 """
 
-__version__ = "1.6.0"
+__version__ = "1.6.1"
 __author__ = "Warith HARCHAOUI"
 __email__ = "warithmetics@deraison.ai"
 __license__ = "BSD-3-Clause"
@@ -34,9 +34,13 @@ __license__ = "BSD-3-Clause"
 from typing import Any  # noqa: E402
 
 from sprezzature_accessibility_scripts.lint_a11y import (  # noqa: E402
+    ALL_RULES,
     Finding,
     fix_file,
+    fix_html,
     lint_file,
+    lint_html,
+    severity,
 )
 
 #: Image purposes from the W3C alt-text decision tree, in the order the tree
@@ -73,6 +77,11 @@ def __getattr__(name: str) -> Any:
     ``--no-deps`` hook install, say) gets a sentence naming the install command
     rather than a bare ImportError about a module they have never heard of.
     """
+    if name == "build_preset":
+        # Lazy as well: its module imports click for its command line, and
+        # ``import sprezzature_accessibility`` stays standard-library only.
+        from sprezzature_accessibility_scripts.text_spacing_preset import build_preset
+        return build_preset
     if name not in _ALT_EXPORTS:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     try:
@@ -95,9 +104,15 @@ from sprezzature_accessibility._skill import skill_path  # noqa: E402
 __all__ = [
     "skill_path",
     # audit
+    "ALL_RULES",
     "Finding",
     "fix_file",
+    "fix_html",
     "lint_file",
+    "lint_html",
+    "severity",
+    # make
+    "build_preset",
     # make
     "KINDS",
     *sorted(_ALT_EXPORTS),
