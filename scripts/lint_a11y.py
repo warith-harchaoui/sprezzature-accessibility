@@ -691,9 +691,21 @@ def check_color_only_state(root: Element) -> list[Finding]:
 
 
 def _animates_unguarded(elem: Element) -> bool:
-    """An animation class with no ``motion-reduce:`` peer on the same element."""
+    """An animation class with no ``motion-reduce:`` peer on the same element.
+
+    An animation written ``motion-safe:animate-spin`` runs only when the
+    visitor has not asked for reduced motion: it is the opt-in form, safer
+    than a ``motion-reduce:`` peer, and needs no guard. Only an animation
+    class without the ``motion-safe:`` variant counts.
+    """
     cls: str = elem.attrs.get("class", "")
-    return bool(_MOTION_PAT.search(cls)) and not _MOTION_REDUCE_PAT.search(cls)
+    if _MOTION_REDUCE_PAT.search(cls):
+        return False
+    for token in cls.split():
+        *variants, base = token.split(":")
+        if _MOTION_PAT.fullmatch(base) and "motion-safe" not in variants:
+            return True
+    return False
 
 
 def check_motion_reduce(root: Element) -> list[Finding]:

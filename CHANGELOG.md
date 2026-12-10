@@ -6,6 +6,13 @@ All notable changes to sprezzature-accessibility are documented here.
 
 ### Fixed
 
+- **`motion-safe:animate-spin` was flagged as an unguarded animation.** The
+  pattern found `animate-spin` after the colon and ignored the variant, so
+  the opt-in form, which runs only for visitors who accept motion, needed a
+  redundant `motion-reduce:` peer to pass. An animation class now counts only
+  without the `motion-safe:` variant. Reported by sprezzature-ui.
+  `tests/test_an_opt_in_animation_needs_no_guard.py`.
+
 - **A deeply nested page crashed the lint.** The tree walk was a recursive
   generator, one Python frame per level, so a page of a thousand unclosed
   `<div>` tags ended on `RecursionError` instead of a report. The walks are
