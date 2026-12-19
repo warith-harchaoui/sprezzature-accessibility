@@ -20,8 +20,9 @@ license: BSD-3-Clause
 compatibility: >-
   Runtime: Claude.ai, Claude Code, OpenCode. Python 3.10 to 3.13, one
   `pip install sprezzature-accessibility`. The lint imports only the
-  standard library: no browser, no network. Drafting alt text also needs a
-  local Ollama with qwen3-vl:8b (`sprezzature-accessibility-install-alt`).
+  standard library: no browser, no network. Drafting alt text also needs
+  an OpenAI-compatible server holding a vision model (llama-server, vLLM,
+  LM Studio, Ollama); `sprezzature-accessibility-install-alt` checks it.
 metadata:
   author: Warith HARCHAOUI
   version: 1.9.1
@@ -162,7 +163,7 @@ command line exits 1 on any finding, warnings included.
 | "alt text" / "describe this image" for one image | `sprezzature-accessibility-alt [--kind informative\|decorative\|functional\|text\|complex\|group] [--lang fr] [--in DOC] [--vocab-from DIR] <src>`. |
 | "text spacing" / "letter-spacing" / "comfortable reading CSS" | `sprezzature-accessibility-reading [--out reading.css]` (or its first name, `sprezzature-accessibility-text-spacing`). |
 | "dyslexia" / "dyslexie" / "readability for dyslexic readers" / "is this readable" / "justified text" / "line length" / "line height" | `sprezzature-accessibility-lint <file-or-dir>` for the seven reading rules (plus `body-text-tracking-tight`), then `sprezzature-accessibility-reading` for the opt-in preset. Report that WCAG 1.4.8 is level AAA, and that the rules see Tailwind and inline CSS, not linked stylesheets. |
-| The drafter cannot reach a model | `sprezzature-accessibility-install-alt` (installs Ollama, starts it, pulls `qwen3-vl:8b`). |
+| The drafter cannot reach a model | `sprezzature-accessibility-install-alt` checks the server at `BEST_LLM_BASE_URL`; `--ollama` installs Ollama when no server answers. |
 | "contrast audit" / "WCAG ratio" / "colorblind preview" | Not this skill: `sprezzature-colors` (`sprezzature-colors-contrast`, `sprezzature-colors-cvd`). |
 | "captions" / "transcribe video" / "subtitle file" | Not this skill: `sprezzature-audio` (`sprezzature-audio-install`, then `sprezzature-audio-captions`). |
 
@@ -172,7 +173,7 @@ command line exits 1 on any finding, warnings included.
 |---|---|
 | Library | `from sprezzature_accessibility import lint_file, lint_html, fix_file, fix_html, severity, ALL_RULES, build_preset, describe, describe_long, KINDS` |
 | Command line | `sprezzature-accessibility` / `make-a11y` and the per-tool commands above; `sprezzature-accessibility tools` says which tools can run here |
-| HTTP API (FastAPI) | `uvicorn sprezzature_accessibility.api:app`, or `docker compose up -d` (`--profile alt` adds an Ollama container) |
+| HTTP API (FastAPI) | `uvicorn sprezzature_accessibility.api:app`, or `docker compose up -d` (`--profile alt` adds an Ollama container as the model server) |
 | MCP (Model Context Protocol, the protocol through which AI agents call tools in English) server | `sprezzature-accessibility-mcp [--host H] [--port P]`, endpoint at `/mcp` |
 | Skill | this file, shipped in the package at `sprezzature_accessibility/skill/` (`sprezzature_accessibility.skill_path()`); `sprezzature-accessibility-skill` reports whether the installed copy is in step, `--install` refreshes it |
 
@@ -209,12 +210,18 @@ ones are really decorative.
 
 ## Model
 
-The one model is **`qwen3-vl:8b`**, a multimodal model served through
-Ollama, in the public registry so `ollama pull` works on any machine. It is
-**not selectable** on the command line: there is no `--model` flag.
-`OLLAMA_MODEL` is honoured only as a test seam. The call goes through
-`best-engine-ai-helper`. The endpoint defaults to
-`http://localhost:11434` and can be overridden with `OLLAMA_URL`.
+The drafter needs the OpenAI API from a server, nothing else:
+`POST /v1/chat/completions` with images, plus `GET /v1/models`. llama.cpp's
+`llama-server`, vLLM, LM Studio, Ollama and the cloud providers all qualify.
+The call goes through `best-engine-ai-helper`, to the address in
+`BEST_LLM_BASE_URL` (`http://localhost:11434` by default; `OLLAMA_URL` still
+works as an older name). For a server that asks for a key, set
+`BEST_LLM_API_KEY`.
+
+The model is `BEST_LLM_VISION` when set, else **`mistral-5-nano`** (Mistral 5 Nano),
+the suite's one local model. When the server holds one model only, that model
+answers, whatever the tag. The command line takes no model option (there is
+**no `--model` flag**). `OLLAMA_MODEL` is honoured only as a test seam.
 
 ## Caching
 
@@ -256,7 +263,7 @@ package, the same one that ships this skill:
 | `sprezzature-accessibility-lint` | Twenty-seven-rule static lint, `--fix`, `--fix-alt`. Exit 1 on any finding. **Not** a substitute for a runtime audit. |
 | `sprezzature-accessibility-reading` / `sprezzature-accessibility-text-spacing` | The opt-in reading CSS preset (WCAG 1.4.12 spacing, then measure, alignment, upright type and own case), the make-side counterpart to the reading rules. |
 | `sprezzature-accessibility-alt` / `make-alt` | Alt text for one image. |
-| `sprezzature-accessibility-install-alt` | Installs Ollama, starts it, pulls `qwen3-vl:8b`. |
+| `sprezzature-accessibility-install-alt` | Checks that the configured server lists a vision model; `--ollama` installs Ollama, starts it, pulls the model. |
 | `sprezzature-accessibility-mcp` | The MCP server over the HTTP API. |
 | `sprezzature-accessibility-skill` | Says whether the installed copy of this skill is in step; `--install` copies it into `~/.claude/skills` (`--agent opencode`: `~/.opencode/skills`), `--path` prints where pip put it. |
 

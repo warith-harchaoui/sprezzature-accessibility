@@ -89,14 +89,14 @@ If `wiki/truth.json` is missing, `tests/eval/test_alt_eval.py`
 skips the module with a message pointing the contributor at the
 fetcher. Running the fetcher is a one-time contributor step.
 
-**CI does not run this suite, and there is no eval-suite job.** This
+**CI does not run this suite; no job runs the evals.** This
 paragraph claimed one for months. `.github/workflows/ci.yml` defines a
-single `test` job whose last step is `pytest -q`, and `addopts` in
+single `test` job whose last step is `pytest -q`. `addopts` in
 `pyproject.toml` carries `-m "not eval"`, so every test in
-`tests/eval/` is deselected there. Nothing in CI ever calls the
-fetcher either. The eval suite is a deliberate local opt-in — it needs
-a running Ollama daemon, the `qwen3-vl:8b` weights and `deepeval`, none
-of which belong in a gentle, network-free gate:
+`tests/eval/` is deselected there. Nothing in CI calls the fetcher
+either. The eval suite is a deliberate local opt-in, because it needs
+a local OpenAI-compatible server holding `mistral-5-nano` and `deepeval`,
+neither of which belongs in a gentle, network-free gate:
 
 ```bash
 python3 tests/fixtures/images/fetch_wikipedia.py   # once

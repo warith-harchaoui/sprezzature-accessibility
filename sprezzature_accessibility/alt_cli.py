@@ -39,8 +39,8 @@ from sprezzature_accessibility_scripts.alt_from_ollama import run
 @sprezzature_command(
     "sprezzature-accessibility-alt",
     help=(
-        "Generate W3C-compliant alt text for an image via a local Ollama "
-        "vision model. Matches the WAI image-purpose decision tree "
+        "Generate W3C-compliant alt text for an image via a vision model "
+        "on any OpenAI-compatible server. Matches the WAI image-purpose decision tree "
         "(informative / decorative / functional / text / complex / group)."
     ),
     # ``\b`` keeps the examples one per line: click rewraps an epilog into a
@@ -183,7 +183,7 @@ def main(argv: list[str] | None = None) -> int:
     -------
     int
         Process exit code. ``0`` on success, ``2`` on infrastructure failure
-        (Ollama unreachable / HTTP error or a usage error), ``1`` when the
+        (server unreachable / HTTP error or a usage error), ``1`` when the
         model client is missing from the install.
     """
     return run_command(_cli, argv)

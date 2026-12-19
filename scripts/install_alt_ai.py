@@ -3,9 +3,20 @@
 install_alt_ai
 ==============
 
-Cross-platform installer for the local Ollama-based alt-text generator.
+Check that the alt-text drafter has a model to talk to, and optionally
+install Ollama to provide one.
 
-The script:
+The drafter needs one thing: an OpenAI-compatible server holding a vision
+model (llama.cpp's ``llama-server``, vLLM, LM Studio, SGLang, Ollama under
+``/v1``, a cloud provider). The script:
+
+1. Asks the server at the configured address (best-engine-ai-helper's
+   ``BEST_LLM_BASE_URL``, ``http://localhost:11434`` by default) for its
+   models on ``GET /v1/models``. When it lists one the drafter can use, the
+   script says which and stops there: nothing is installed.
+
+With ``--ollama``, and only then, it goes on to provide such a server by
+installing Ollama, one convenient choice among several:
 
 1. Installs Ollama if it is missing, using the most appropriate package
    manager available on the host:
@@ -19,22 +30,22 @@ The script:
 2. Starts the Ollama daemon (``ollama serve``) in the background if it is
    not already running.
 
-3. Pulls the vision model used by :mod:`alt_from_ollama`:
+3. Pulls the vision model used by :mod:`alt_from_ollama`, then checks the
+   server again on ``/v1/models``:
 
-   * Default tag: ``qwen3-vl:8b`` — multimodal (vision + text) and in the
-     public Ollama registry, so ``ollama pull`` works on any box.
-   * This is the only authorized model; ``OLLAMA_MODEL`` remains a bare
-     escape hatch for tests.
+   * Tag: ``BEST_LLM_VISION`` when set, else ``mistral-5-nano``, the model the
+     prompts were tuned on, in the public Ollama registry.
+   * ``OLLAMA_MODEL`` remains a bare escape hatch for tests.
 
 Usage
 -----
 ::
 
-    # First-time install (cross-platform)
+    # Check the configured server; installs nothing
     python install_alt_ai.py
 
-    # Re-run is idempotent: no-ops when Ollama and the model are present
-    python install_alt_ai.py
+    # Same check, then install Ollama and pull the model if no server answers
+    python install_alt_ai.py --ollama
 
 
 After this finishes:
@@ -45,9 +56,10 @@ After this finishes:
 
 Notes
 -----
-* Python 3.10+. ``click`` is the only runtime dependency, used solely to
-  back the ``-h`` / ``--help`` flags; the install /
-  daemon / pull logic is stdlib (``subprocess``, ``urllib``, ``shutil``).
+* Python 3.10+. The server check goes through best-engine-ai-helper, a base
+  dependency of the package; ``click`` backs the flags; the optional Ollama
+  install / daemon / pull logic is stdlib (``subprocess``, ``urllib``,
+  ``shutil``).
 * On Linux the official installer is downloaded and piped to ``sh`` via
   an intermediate string, which avoids the standard ``curl | sh`` security
   caveat while still being one command.
@@ -91,28 +103,80 @@ except ImportError as exc:  # pragma: no cover - exercised by a bare install
 else:
     # ── Module-level configuration ────────────────────────────────────────────────
 
-    #: The one authorized model: ``qwen3-vl:8b`` — multimodal (vision + text),
-    #: served through Ollama, in the public registry so ``ollama pull`` works on
-    #: any box. This is the ONLY LLM the sprezzature skills use; no other tag, no MLX.
+    import click
+
+    #: The suite's one local model: ``mistral-5-nano``,
+    #: multimodal, in the public Ollama registry so ``ollama pull`` works on any
+    #: box. Asked for when nothing names another (``BEST_LLM_VISION``).
     #: (``OLLAMA_MODEL`` remains a bare escape hatch for tests.)
-    BASE: str = "qwen3-vl:8b"
+    BASE: str = "mistral-5-nano"
+
+    #: Exit code when no OpenAI-compatible server answers at the address.
+    EXIT_NO_SERVER: int = 2
 
 
     # ── Hardware / model picking ────────────────────────────────────────────────
 
     def pick_model() -> str:
         """
-        Return the model tag: the bare ``OLLAMA_MODEL`` test hook, else ``BASE``
-        (``qwen3-vl:8b`` — the one authorized model).
+        Return the model tag the drafter will ask for.
+
+        The same order as the drafter's own ``pick_default_model``: the bare
+        ``OLLAMA_MODEL`` test hook, then ``BEST_LLM_VISION`` (or the legacy
+        ``SPREZZATURE_LLM_VISION``), then ``BASE`` (``mistral-5-nano``).
 
         Returns
         -------
         str
-            Ollama model tag to pull.
+            Model tag to look for on the server, or to pull with Ollama.
         """
-        if model := os.environ.get("OLLAMA_MODEL"):
-            return model
+        for var in ("OLLAMA_MODEL", "BEST_LLM_VISION", "SPREZZATURE_LLM_VISION"):
+            if model := os.environ.get(var):
+                return model
         return BASE
+
+
+    def server_address() -> str:
+        """The address the drafter calls: best-engine-ai-helper's resolution."""
+        from best_engine_ai_helper.config import base_url
+
+        return str(base_url())
+
+
+    def check_server(url: str, model: str) -> int | None:
+        """
+        Report what the server at ``url`` offers the drafter.
+
+        Parameters
+        ----------
+        url : str
+            Server address.
+        model : str
+            Tag the drafter will ask for.
+
+        Returns
+        -------
+        int or None
+            ``0`` when the server lists a model the drafter will use, ``1``
+            when it lists several and none is ``model`` (the user has to name
+            one), ``None`` when no OpenAI-compatible server answers or it lists
+            no model at all.
+        """
+        from best_engine_ai_helper import server
+
+        served = server.served_models(url)
+        if not served:
+            return None
+        chosen = server.pick_model(model, served)
+        print(f"→ OpenAI-compatible server at {url} lists: {', '.join(served)}")
+        if chosen not in served:
+            print(
+                f"→ None of them is {model}. Name the vision model to use:\n"
+                f"    export BEST_LLM_VISION=<one of the ids above>"
+            )
+            return 1
+        print(f"→ The drafter will use: {chosen}")
+        return 0
 
 
     # ── Tiny subprocess helpers ────────────────────────────────────────────────
@@ -277,7 +341,7 @@ else:
         Parameters
         ----------
         tag : str
-            Ollama model tag (``qwen3-vl:8b``).
+            Ollama model tag (``mistral-5-nano``).
 
         Raises
         ------
@@ -303,7 +367,7 @@ else:
             return
 
         # Fail loudly rather than silently downgrade. The default is the
-        # registry-standard ``qwen3-vl:8b``; when the registry does not have a
+        # ``mistral-5-nano``; when the registry does not have a
         # given (overridden) tag, the user is expected to ``ollama pull`` it
         # themselves rather than have us pick a different model on their
         # behalf — auto-swapping the model would change output quality under
@@ -322,34 +386,76 @@ else:
     @sprezzature_command(
         "sprezzature-accessibility-install-alt",
         help=(
-            "Install Ollama (Homebrew / official installer / winget), start its "
-            "daemon, and pull the vision model used by `sprezzature-accessibility alt`.\n\n"
-            "The one authorized model is qwen3-vl:8b (via Ollama). Env vars:\n"
-            "  OLLAMA_MODEL  Bare escape hatch for tests (default: qwen3-vl:8b).\n"
-            "  OLLAMA_URL    Not read here: this installer drives the `ollama` "
-            "command, which reads OLLAMA_HOST. OLLAMA_URL is where `alt` sends "
-            "its model calls (default: http://localhost:11434)."
+            "Check that an OpenAI-compatible server holds a vision model for "
+            "`sprezzature-accessibility alt`, and say which one the drafter "
+            "will use. Any such server works: llama-server, vLLM, LM Studio, "
+            "Ollama, a cloud provider. With --ollama, and no server answering, "
+            "install Ollama (Homebrew / official installer / winget), start "
+            "it and pull the model.\n\n"
+            "Env vars:\n"
+            "  BEST_LLM_BASE_URL  Server address (default: "
+            "http://localhost:11434; OLLAMA_URL read as a legacy alias).\n"
+            "  BEST_LLM_VISION    Vision model id (default: mistral-5-nano).\n"
+            "  BEST_LLM_API_KEY   Bearer token, for a server that wants one."
         ),
         epilog=(
-            "Example:\n"
-            "  sprezzature-accessibility-install-alt\n"
+            "Examples:\n"
+            "  BEST_LLM_BASE_URL=http://localhost:8080 "
+            "sprezzature-accessibility-install-alt\n"
+            "  sprezzature-accessibility-install-alt --ollama\n"
         ),
     )
-    def _cli() -> int:
+    @click.option(
+        "--ollama",
+        "with_ollama",
+        is_flag=True,
+        help=(
+            "When no server answers, install Ollama, start it and pull the "
+            "model. Optional: any OpenAI-compatible server does the job."
+        ),
+    )
+    def _cli(with_ollama: bool) -> int:
         """Click command body for ``install_alt_ai``; returns an int exit code.
 
-        Behaviour is identical to the previous parser-less ``main`` — the only
-        addition is a ``-h`` / ``--help`` flag. The model is fixed at qwen3-vl:8b (the
-        one authorized LLM), resolved by :func:`pick_model`; it is not selectable on
-        the command line (``OLLAMA_MODEL`` remains only as a test seam).
+        Checks the configured server first and installs nothing when it
+        already offers a model. The model is not selectable on the command
+        line: :func:`pick_model` resolves it (``OLLAMA_MODEL`` remains only as
+        a test seam).
         """
         model: str = pick_model()
+        try:
+            url: str = server_address()
+        except ImportError:
+            print(
+                "The server check needs best-engine-ai-helper, a base dependency "
+                "missing from this environment. Reinstall with:\n"
+                "    pip install sprezzature-accessibility",
+                file=sys.stderr,
+            )
+            return 1
         print(f"→ Platform: {platform.system()} {platform.machine()}")
-        print(f"→ Target model: {model}")
+        print(f"→ Server address: {url}")
+        print(f"→ Vision model asked for: {model}")
 
-        install_ollama()
-        ensure_daemon()
-        pull_model(model)
+        status = check_server(url, model)
+        if status is None and with_ollama:
+            install_ollama()
+            ensure_daemon()
+            pull_model(model)
+            status = check_server(url, model)
+        if status is None:
+            print(
+                f"\nNo OpenAI-compatible server lists a model at {url}.\n"
+                f"Start one that holds a vision model and point "
+                f"BEST_LLM_BASE_URL at it, for example:\n"
+                f"    llama-server -m model.gguf --mmproj mmproj.gguf --port 8080\n"
+                f"    export BEST_LLM_BASE_URL=http://localhost:8080\n"
+                f"or re-run with --ollama to install Ollama as that server.",
+                file=sys.stderr,
+            )
+            return EXIT_NO_SERVER
+        if status:
+            return status
 
         print("\n→ Ready. Test with:")
         print("    sprezzature-accessibility-alt /path/to/image.jpg")

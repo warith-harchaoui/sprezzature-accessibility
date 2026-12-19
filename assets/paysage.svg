@@ -658,7 +658,7 @@ Précision du signal: 3
 Gratuité ou ouverture: 1
 Local et hors ligne: 1
 Maturité et écosystème: 5
-Support commercial: 5</title></g><text x="806.0" y="662.8" font-size="14" fill="#1C1C1E" text-anchor="start">Azure AI Vision</text><g class="sp-dot" tabindex="0" role="img" aria-label="Outils: Qwen3-VL via Ollama
+Support commercial: 5</title></g><text x="806.0" y="662.8" font-size="14" fill="#1C1C1E" text-anchor="start">Azure AI Vision</text><g class="sp-dot" tabindex="0" role="img" aria-label="Outils: Mistral 5 Nano, local
 Sans navigateur: 5
 Vitesse en intégration continue: 1
 Adapté au pré-commit: 1
@@ -673,7 +673,7 @@ Précision du signal: 2
 Gratuité ou ouverture: 5
 Local et hors ligne: 5
 Maturité et écosystème: 4
-Support commercial: 1"><circle cx="641.2" cy="494.6" r="7.36" fill="#D3B852" stroke="white" stroke-width="1" opacity="0.95"/><title>Outils: Qwen3-VL via Ollama
+Support commercial: 1"><circle cx="641.2" cy="494.6" r="7.36" fill="#D3B852" stroke="white" stroke-width="1" opacity="0.95"/><title>Outils: Mistral 5 Nano, local
 Sans navigateur: 5
 Vitesse en intégration continue: 1
 Adapté au pré-commit: 1
@@ -688,4 +688,4 @@ Précision du signal: 2
 Gratuité ou ouverture: 5
 Local et hors ligne: 5
 Maturité et écosystème: 4
-Support commercial: 1</title></g><text x="653.7" y="530.2" font-size="14" fill="#1C1C1E" text-anchor="start">Qwen3-VL via Ollama</text><text x="612.0" y="26" font-size="18" font-weight="bold" fill="#000" text-anchor="middle">Outils dans le quadrant</text></svg>
+Support commercial: 1</title></g><text x="653.7" y="530.2" font-size="14" fill="#1C1C1E" text-anchor="start">Mistral 5 Nano, local</text><text x="612.0" y="26" font-size="18" font-weight="bold" fill="#000" text-anchor="middle">Outils dans le quadrant</text></svg>

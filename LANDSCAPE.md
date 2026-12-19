@@ -242,9 +242,9 @@ instruction the customer types once; the body text of the page is never sent.
 Azure's captioning endpoint takes an image and nothing else.
 
 That is also where a local model stops being a compromise and becomes the
-requirement. `qwen3-vl:8b` is a six-gigabyte download with a 256,000-token
-context window, so the paragraph around the image, the heading above it and the
-project's own vocabulary all fit in one prompt, at no cost per image and with
+requirement. Mistral 5 Nano (`mistral-5-nano`) runs on the machine that holds
+the page, so the paragraph around the image, the heading above it and the
+project's own vocabulary all go into one prompt, at no cost per image and with
 nothing leaving the machine. An interface billed per image has no reason to
 want a page of extra tokens on every call.
 
@@ -310,7 +310,7 @@ capability scale "does not do this" is a 1. The machine-readable source is
 | AltText.ai | ⭐⭐⭐⭐⭐ | ⭐⭐ | ⭐ | ⭐⭐⭐⭐⭐ | ⭐⭐ | ⭐⭐⭐ | ⭐⭐⭐⭐⭐ | ⭐ | ⭐ | ⭐ | ⭐⭐⭐ | ⭐⭐ | ⭐ | ⭐⭐⭐ | ⭐⭐⭐ |
 | AutoAlt.ai | ⭐⭐⭐⭐⭐ | ⭐⭐ | ⭐ | ⭐⭐⭐⭐⭐ | ⭐⭐ | ⭐⭐⭐ | ⭐⭐⭐⭐ | ⭐ | ⭐ | ⭐ | ⭐⭐⭐ | ⭐⭐⭐ | ⭐ | ⭐⭐ | ⭐⭐⭐ |
 | Azure AI Vision | ⭐⭐⭐⭐⭐ | ⭐⭐ | ⭐ | ⭐⭐⭐⭐⭐ | ⭐ | ⭐ | ⭐⭐⭐⭐ | ⭐ | ⭐ | ⭐ | ⭐⭐⭐ | ⭐ | ⭐ | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐⭐ |
-| Qwen3-VL via Ollama | ⭐⭐⭐⭐⭐ | ⭐ | ⭐ | ⭐ | ⭐ | ⭐ | ⭐⭐⭐⭐ | ⭐ | ⭐ | ⭐ | ⭐⭐ | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐ | ⭐ |
+| Mistral 5 Nano, local | ⭐⭐⭐⭐⭐ | ⭐ | ⭐ | ⭐ | ⭐ | ⭐ | ⭐⭐⭐⭐ | ⭐ | ⭐ | ⭐ | ⭐⭐ | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐ | ⭐ |
 
 ![sprezzature-accessibility against 22 other accessibility and alt-text tools, positioned on two axes derived from principal component analysis. This package sits top right, in a cluster with Biome, htmlhint, eslint-plugin-jsx-a11y, html-validate and the axe DevTools Linter: the tools that read source text, name a line and never open a browser. Opposite it, to the left, sit the engines that render the page first, axe-core, Pa11y, Lighthouse, IBM Equal Access and Siteimprove, which see much more and cost much more to run. Below and to the right sit the alt-text services and the overlays, AltText.ai, AutoAlt.ai, Azure AI Vision, accessiBe and UserWay, light to adopt and sold rather than installed. The horizontal axis opposes the breadth of an engine that renders to the lightness of a tool that only reads; the vertical axis opposes open, local, line-level tooling at the top to bought outcomes at the bottom.](assets/landscape.svg)
 

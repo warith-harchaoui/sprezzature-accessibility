@@ -40,7 +40,7 @@ class TestPickModel:
     def test_default_is_registry_base_no_mlx(self, monkeypatch):
         # No ``-mlx`` auto-suffix on any platform — that only ever named a
         # maintainer-local build and 404'd on a fresh box. With the seam unset
-        # the one authorized model (qwen3-vl:8b) is used.
+        # the one authorized model (mistral-5-nano) is used.
         monkeypatch.delenv("OLLAMA_MODEL", raising=False)
         assert ia.pick_model() == ia.BASE
         assert not ia.pick_model().endswith("-mlx")

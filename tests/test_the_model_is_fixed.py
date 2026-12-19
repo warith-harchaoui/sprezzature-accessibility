@@ -1,7 +1,7 @@
 """
 One authorized model, and no knob to change it.
 
-``qwen3-vl:8b`` is not a default to be overridden on a whim. The per-purpose
+``mistral-5-nano`` is not a default to be overridden on a whim. The per-purpose
 prompts, the length budget and the post-processing were all tuned against it,
 so swapping the model silently changes what the W3C decision tree produces —
 and the caller has no way to tell, because a different model still returns a
@@ -53,9 +53,9 @@ MODEL_FLAG = re.compile(r'"--(?:model|ai-hints-model)"')
 
 @pytest.mark.parametrize("script", DECLARERS, ids=lambda p: p.name)
 def test_the_declared_default_is_the_authorized_model(script: Path) -> None:
-    """Each declarer names a ``qwen3-vl:`` tag, not some other family."""
+    """Each declarer names ``mistral-5-nano``, not some other family."""
     text = script.read_text(encoding="utf-8")
-    assert '"qwen3-vl:' in text, f"{script.name} must declare a qwen3-vl: tag as its default model"
+    assert '"mistral-5-nano' in text, f"{script.name} must declare mistral-5-nano as its default model"
 
 
 @pytest.mark.parametrize("module", REACHABLE, ids=lambda p: p.name)
@@ -71,7 +71,7 @@ def test_no_surface_exposes_a_model_flag(module: Path) -> None:
     text = module.read_text(encoding="utf-8")
     assert not MODEL_FLAG.search(text), (
         f"{module.name} defines a user-facing model flag. The model is fixed "
-        f"at qwen3-vl:8b — the prompts are tuned to it, and a different model "
+        f"at mistral-5-nano — it is the suite's one local model, and a different model "
         f"returns a plausible sentence that silently means something else."
     )
 
@@ -85,5 +85,5 @@ def test_the_library_publishes_the_model_it_will_use() -> None:
     """
     import sprezzature_accessibility
 
-    assert sprezzature_accessibility.DEFAULT_BASE.startswith("qwen3-vl:")
+    assert sprezzature_accessibility.DEFAULT_BASE == "mistral-5-nano"
     assert "DEFAULT_BASE" in sprezzature_accessibility.__all__

@@ -266,10 +266,9 @@ texte courant de la page n'est jamais envoyé. Le point d'entrée de légendage
 d'Azure prend une image et rien d'autre.
 
 C'est aussi là qu'un modèle local cesse d'être un compromis pour devenir
-l'exigence. `qwen3-vl:8b` est un téléchargement de six gigaoctets avec une
-fenêtre de contexte de 256 000 jetons, donc le paragraphe autour de l'image, le
-titre de section au-dessus et le vocabulaire propre au projet tiennent tous
-dans un seul prompt, sans coût par image et sans que rien ne quitte la machine.
+l'exigence. Mistral 5 Nano (`mistral-5-nano`) tourne sur la machine qui tient
+la page : le paragraphe autour de l'image, le titre de section au-dessus et le
+vocabulaire propre au projet entrent tous dans un seul prompt, sans coût par image et sans que rien ne quitte la machine.
 Une interface facturée à l'image n'a aucune raison de vouloir une page de
 jetons supplémentaires à chaque appel.
 
@@ -339,7 +338,7 @@ partir de la table ci-dessous : 23 outils sur 15 critères.
 | AltText.ai | ⭐⭐⭐⭐⭐ | ⭐⭐ | ⭐ | ⭐⭐⭐⭐⭐ | ⭐⭐ | ⭐⭐⭐ | ⭐⭐⭐⭐⭐ | ⭐ | ⭐ | ⭐ | ⭐⭐⭐ | ⭐⭐ | ⭐ | ⭐⭐⭐ | ⭐⭐⭐ |
 | AutoAlt.ai | ⭐⭐⭐⭐⭐ | ⭐⭐ | ⭐ | ⭐⭐⭐⭐⭐ | ⭐⭐ | ⭐⭐⭐ | ⭐⭐⭐⭐ | ⭐ | ⭐ | ⭐ | ⭐⭐⭐ | ⭐⭐⭐ | ⭐ | ⭐⭐ | ⭐⭐⭐ |
 | Azure AI Vision | ⭐⭐⭐⭐⭐ | ⭐⭐ | ⭐ | ⭐⭐⭐⭐⭐ | ⭐ | ⭐ | ⭐⭐⭐⭐ | ⭐ | ⭐ | ⭐ | ⭐⭐⭐ | ⭐ | ⭐ | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐⭐ |
-| Qwen3-VL via Ollama | ⭐⭐⭐⭐⭐ | ⭐ | ⭐ | ⭐ | ⭐ | ⭐ | ⭐⭐⭐⭐ | ⭐ | ⭐ | ⭐ | ⭐⭐ | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐ | ⭐ |
+| Mistral 5 Nano, local | ⭐⭐⭐⭐⭐ | ⭐ | ⭐ | ⭐ | ⭐ | ⭐ | ⭐⭐⭐⭐ | ⭐ | ⭐ | ⭐ | ⭐⭐ | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐⭐ | ⭐⭐⭐⭐ | ⭐ |
 
 ![sprezzature-accessibility face à 22 autres outils d'accessibilité et de texte alternatif, positionnés sur deux axes issus d'une analyse en composantes principales. Ce paquet est en haut à droite, dans un groupe avec Biome, htmlhint, eslint-plugin-jsx-a11y, html-validate et le linter axe DevTools : les outils qui lisent le texte source, désignent une ligne et n'ouvrent jamais de navigateur. À l'opposé, vers la gauche, les moteurs qui affichent d'abord la page, axe-core, Pa11y, Lighthouse, IBM Equal Access et Siteimprove, qui voient beaucoup plus et coûtent beaucoup plus à faire tourner. En bas à droite, les services de texte alternatif et les surcouches, AltText.ai, AutoAlt.ai, Azure AI Vision, accessiBe et UserWay, légers à adopter et vendus plutôt qu'installés. L'axe horizontal oppose l'ampleur d'un moteur qui affiche à la légèreté d'un outil qui se contente de lire ; l'axe vertical oppose un outillage ouvert, local et au niveau de la ligne, en haut, à des résultats achetés, en bas.](assets/paysage.svg)
 

@@ -49,13 +49,13 @@ TOOLS: dict[str, tuple[str, str]] = {
     ),
     "alt": (
         "sprezzature_accessibility.alt_cli",
-        "Draft W3C-conformant alt text for an image with a local vision "
+        "Draft W3C-conformant alt text for an image with a vision "
         "model, following the WAI image-purpose decision tree.",
     ),
     "install-alt": (
         "sprezzature_accessibility_scripts.install_alt_ai",
-        "Install and warm the local Ollama vision model the drafting half "
-        "needs, so the first `alt` call is not also a download.",
+        "Check that an OpenAI-compatible server holds the vision model the "
+        "drafting half needs; can install Ollama as one such server.",
     ),
 }
 

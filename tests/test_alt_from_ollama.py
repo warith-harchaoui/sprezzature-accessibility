@@ -74,7 +74,7 @@ class TestPickDefaultModel:
         assert alt.pick_default_model() == "custom:tag"
 
     def test_default_is_registry_base_no_mlx(self, monkeypatch):
-        # qwen3-vl:8b is registry-standard and multimodal; no ``-mlx`` auto-suffix
+        # mistral-5-nano is multimodal; no ``-mlx`` auto-suffix
         # (that only named a maintainer-local build and 404'd on a fresh box).
         # With the seam unset the one authorized model is used.
         monkeypatch.delenv("OLLAMA_MODEL", raising=False)

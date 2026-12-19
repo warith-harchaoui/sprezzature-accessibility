@@ -428,7 +428,10 @@ class AltRequest(BaseModel):
     )
     model: str | None = Field(
         default=None,
-        description=f"Ollama tag. Omit for the one authorized model ({DEFAULT_BASE}).",
+        description=(
+            f"Model id on the OpenAI-compatible server. Omit for the configured "
+            f"vision model, {DEFAULT_BASE} when none is set."
+        ),
     )
     vocabulary: list[str] | None = Field(
         default=None,
@@ -491,7 +494,7 @@ def draft_alt_text(request: AltRequest) -> AltResponse:
         ``502`` when the local model cannot be reached or refuses the
         request. Reported as a gateway error rather than a server error
         because the failure is upstream of this process, and the fix is to
-        start Ollama rather than to retry here. ``404`` when the image
+        start the model server rather than to retry here. ``404`` when the image
         cannot be read, as a file or as a URL; ``413`` when it is larger
         than the drafter reads (64 MB).
     """
@@ -539,8 +542,8 @@ def draft_alt_text(request: AltRequest) -> AltResponse:
         # The script layer exits on an unreachable model; over HTTP that has
         # to become a status code, not a dead worker. Exit 1 is the other
         # failure it reports: the model client is missing from the install,
-        # which no amount of starting Ollama repairs, so it is a 503 like the
-        # import guard above rather than a 502 that points at the daemon.
+        # which no amount of starting a server repairs, so it is a 503 like the
+        # import guard above rather than a 502 that points at the server.
         if exc.code == 1:
             raise HTTPException(
                 status_code=503,
@@ -553,9 +556,9 @@ def draft_alt_text(request: AltRequest) -> AltResponse:
         raise HTTPException(
             status_code=502,
             detail=(
-                f"the local vision model could not be reached "
-                f"(exit {exc.code}). Is Ollama running, and is "
-                f"{DEFAULT_BASE} pulled?"
+                f"the vision model could not be reached (exit {exc.code}). "
+                f"Is an OpenAI-compatible server running at the address in "
+                f"BEST_LLM_BASE_URL, and does it hold a vision model?"
             ),
         ) from exc
     except OSError as exc:

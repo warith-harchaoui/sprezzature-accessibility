@@ -3,9 +3,10 @@
 alt_from_ollama
 ===============
 
-Generate W3C/WAI-compliant alternative text for an image, using a local
-vision model served by Ollama. Output is cached on disk so the same image
-+ parameters never hit the model twice.
+Generate W3C/WAI-compliant alternative text for an image, using a vision
+model behind any OpenAI-compatible server (llama.cpp's ``llama-server``,
+vLLM, LM Studio, Ollama under ``/v1``, a cloud provider). Output is cached on
+disk so the same image + parameters never hit the model twice.
 
 The script implements the W3C image decision tree
 (https://www.w3.org/WAI/tutorials/images/decision-tree/), which categorizes
@@ -43,10 +44,15 @@ Notes
 -----
 * Requires Python 3.10+ and Pillow, which downscales images before sending
   (``--resize``). Pillow is a base dependency of the package.
-* Model: ``qwen3-vl:8b`` — the one authorized LLM (multimodal, via Ollama).
-* Ollama endpoint: ``http://localhost:11434``, overridden by ``OLLAMA_URL``.
-  That address is the one the model call reaches and the one an error names;
-  best-engine-ai-helper's own ``SPREZZATURE_LLM_BASE_URL`` is not consulted.
+* Server: any OpenAI-compatible one. The call needs ``POST
+  /v1/chat/completions`` with images, and ``GET /v1/models`` to pick the id;
+  nothing specific to Ollama. Address: best-engine-ai-helper's
+  ``BEST_LLM_BASE_URL`` (``OLLAMA_URL`` still read as a legacy alias),
+  ``http://localhost:11434`` by default. That address is the one the model
+  call reaches and the one an error names.
+* Model: ``BEST_LLM_VISION`` when set (or the selection ``best-engine-ai-helper
+  pull`` saved), else ``mistral-5-nano``, the suite's one local model. A
+  server that holds a single model answers with that model, whatever the tag.
 * On-disk cache lives under ``~/.cache/sprezzature-skill/alt/`` by default, now as a
   ``wallet-helper`` ledger. Override the directory with ``SPREZZATURE_CACHE_DIR``;
   disable globally with ``SPREZZATURE_NO_CACHE=1`` or for a single run with
@@ -60,7 +66,6 @@ Author
 
 from __future__ import annotations
 
-import base64
 import errno
 import hashlib
 import io
@@ -80,10 +85,9 @@ from typing import Any, TextIO
 
 # Every LLM/VLM call across sprezzature-* routes through this one function —
 # no script imports an Ollama/OpenAI/LangChain client directly. Here it is
-# always called with an explicit engine descriptor (:func:`ollama_engine`):
-# backend ollama, the address in OLLAMA_URL, the model tag passed at the call
-# site. The SPREZZATURE_LLM_* variables best-engine-ai-helper reads on its
-# own are therefore not consulted for the endpoint.
+# always called with an explicit engine descriptor (:func:`openai_engine`):
+# the OpenAI wire format, the address :func:`server_url` returns, the model
+# tag passed at the call site.
 #
 # Resolved on first use, not at import. It used to be a module-level import,
 # and the cost of that was paid by the one person least able to read it:
@@ -98,14 +102,14 @@ class ModelClientMissing(RuntimeError):
     A subclass of :class:`RuntimeError` so a caller that only knows the old
     contract still catches it, but its own class so :func:`_chat_or_exit` can
     tell it apart. Until it existed, a missing model client was reported as
-    "Cannot reach Ollama", and the advice that followed (start the daemon)
+    an unreachable server, and the advice that followed (start the server)
     could not fix it.
     """
 
 
 #: Exit code when the model client is missing from the install. Distinct from
 #: ``2`` (the model cannot be reached) because the repair is a reinstall, not
-#: ``ollama serve``; and ``1`` rather than a new number because it is a plain
+#: starting a server; and ``1`` rather than a new number because it is a plain
 #: failure of this process, which is what ``1`` means everywhere else here.
 EXIT_BROKEN_INSTALL: int = 1
 
@@ -127,33 +131,83 @@ def _llm_chat(*args: object, **kwargs: object) -> object:
     return chat(*args, **kwargs)
 
 
-def ollama_engine(url: str, model: str) -> dict[str, Any]:
+def openai_engine(url: str, model: str) -> dict[str, Any]:
     """The engine descriptor that sends one call to ``url``, and only there.
 
     Passed to ``chat(engine=...)`` so the server this module names in its
-    messages is the server the call reaches. Both sections carry the model:
-    ``chat`` reads the ``vlm`` one for a call with images, which is every call
-    here, and a descriptor with ``llm`` alone raises ``KeyError`` on the first
-    picture instead of reaching the daemon.
+    messages is the server the call reaches. The backend is the OpenAI wire
+    format, which every server this tool supports speaks. Both sections carry
+    the model: ``chat`` reads the ``vlm`` one for a call with images, which is
+    every call here, and a descriptor with ``llm`` alone raises ``KeyError`` on
+    the first picture instead of reaching the server.
 
     Parameters
     ----------
     url : str
-        Ollama endpoint, e.g. ``http://localhost:11434``.
+        Server address, e.g. ``http://localhost:8080`` (``/v1`` optional).
     model : str
-        Ollama model tag, e.g. ``qwen3-vl:8b``.
+        Model id, e.g. ``mistral-5-nano``.
 
     Returns
     -------
     dict
-        ``{"backend": "ollama", "base_url": url, "llm": ..., "vlm": ...}``.
+        ``{"backend": "openai", "base_url": url, "llm": ..., "vlm": ...}``.
+
+    Examples
+    --------
+    >>> openai_engine("http://localhost:8080", "m")["backend"]
+    'openai'
     """
     return {
-        "backend": "ollama",
+        "backend": "openai",
         "base_url": url,
         "llm": {"model": model},
         "vlm": {"model": model},
     }
+
+
+def server_url() -> str:
+    """The address every model call reaches, resolved at call time.
+
+    :data:`SERVER_URL` when a caller pinned it, else best-engine-ai-helper's
+    resolution (``BEST_LLM_BASE_URL``, legacy ``SPREZZATURE_LLM_BASE_URL`` and
+    ``OLLAMA_URL``, then the saved selection, then ``http://localhost:11434``).
+    Without best-engine-ai-helper, the same variables are read directly, so
+    an error message can still name the address.
+    """
+    if SERVER_URL:
+        return SERVER_URL
+    try:
+        from best_engine_ai_helper.config import base_url
+    except ImportError:
+        for var in ("BEST_LLM_BASE_URL", "SPREZZATURE_LLM_BASE_URL", "OLLAMA_URL"):
+            if value := os.environ.get(var):
+                return value.rstrip("/")
+        return "http://localhost:11434"
+    return base_url()
+
+
+#: Model ids each server listed, per address, read once per process.
+_SERVED: dict[str, list[str] | None] = {}
+
+
+def served_model(model: str) -> str:
+    """The id to send for ``model``, given what the server lists.
+
+    Delegates to ``best_engine_ai_helper.server.pick_model``: the tag wins when
+    the server lists it or lists nothing readable; a server holding a single
+    model gets that one. The listing (``GET /v1/models``) is read once per
+    address and process. Without best-engine-ai-helper, ``model`` comes back
+    unchanged and the call itself reports the broken install.
+    """
+    try:
+        from best_engine_ai_helper import server
+    except ImportError:
+        return model
+    url = server_url()
+    if url not in _SERVED:
+        _SERVED[url] = server.served_models(url)
+    return str(server.pick_model(model, _SERVED[url]))
 
 
 def _chat_or_exit(prompt: str, data: bytes, model: str) -> str:
@@ -163,22 +217,23 @@ def _chat_or_exit(prompt: str, data: bytes, model: str) -> str:
     broken install (:data:`EXIT_BROKEN_INSTALL`, repaired by a reinstall);
     anything else ``best_engine_ai_helper.llm.chat`` raises is a
     :class:`RuntimeError` covering connection failures and HTTP errors alike
-    (:data:`EXIT_MODEL_UNREACHABLE`, repaired by starting the daemon).
+    (:data:`EXIT_MODEL_UNREACHABLE`, repaired by starting a server).
 
-    The call goes to :data:`OLLAMA_URL`, the address the error message names.
-    Until 2026-11-05 it did not: ``chat`` was called with no endpoint and went
-    wherever best-engine-ai-helper was configured to go
-    (``SPREZZATURE_LLM_BASE_URL``, localhost by default), while this message
-    blamed ``OLLAMA_URL``. In the compose stack the two differ, so the drafter
-    failed against its own container and reported the ``ollama`` service.
+    The call goes to :func:`server_url`, the address the error message names,
+    read once so the two cannot drift apart. Until 2026-11-05 they could:
+    ``chat`` was called with no endpoint and went wherever
+    best-engine-ai-helper was configured to go, while this message blamed
+    ``OLLAMA_URL``. In the compose stack the two differed, so the drafter
+    failed against its own container and reported another service.
     """
+    url = server_url()
     try:
         return str(
             _llm_chat(
                 prompt,
                 images=[data],
                 model=model,
-                engine=ollama_engine(OLLAMA_URL, model),
+                engine=openai_engine(url, model),
             )
         )
     except ModelClientMissing as e:
@@ -186,18 +241,21 @@ def _chat_or_exit(prompt: str, data: bytes, model: str) -> str:
         sys.exit(EXIT_BROKEN_INSTALL)
     except RuntimeError as e:
         sys.stderr.write(
-            f"Cannot reach Ollama at {OLLAMA_URL}, or it returned an error: {e}\n"
+            f"Cannot reach the OpenAI-compatible server at {url}, or it returned "
+            f"an error: {e}\n"
             # Names the installed command, not a repo path: this module now
             # ships as a wheel, where `scripts/install_alt_ai.py` does not
             # exist. The fallback keeps the path for anyone running from a
             # clone, where the console script may not be on PATH.
-            f"Start the daemon (`ollama serve`) or run:\n"
+            f"Start a server that holds a vision model (llama-server, vLLM, "
+            f"LM Studio, Ollama), set BEST_LLM_BASE_URL to its address, then "
+            f"check it with:\n"
             f"    sprezzature-accessibility-install-alt\n"
             f"    (from a clone: python scripts/install_alt_ai.py)\n"
         )
         sys.exit(EXIT_MODEL_UNREACHABLE)
 
-# Vocabulary + language helpers — shared with the other Ollama-backed scripts.
+# Vocabulary + language helpers — shared with the other model-backed scripts.
 sys.path.insert(0, str(Path(__file__).parent))
 from _lang import detect_text_language, language_name  # noqa: E402
 from _vocab import resolve_vocab_terms, surrounding_text  # noqa: E402
@@ -216,14 +274,15 @@ except ImportError:
 
 # ── Module-level configuration ────────────────────────────────────────────────
 
-#: Ollama daemon endpoint. Override with the ``OLLAMA_URL`` env var. Every
-#: model call is sent here (see :func:`ollama_engine`), read at call time so a
-#: caller that rebinds it moves the call and the error message together.
-OLLAMA_URL: str = os.environ.get("OLLAMA_URL", "http://localhost:11434")
+#: Address pinned by a caller (a test, the HTTP surface), or ``None`` to let
+#: :func:`server_url` resolve it at call time. Rebinding it moves the call and
+#: the error message together.
+SERVER_URL: str | None = None
 
-#: The one authorized model: ``qwen3-vl:8b`` (multimodal, via Ollama). No other
-#: tag, no MLX. ``OLLAMA_MODEL`` stays as a bare escape hatch for tests.
-DEFAULT_BASE: str = "qwen3-vl:8b"
+#: The model the prompts were tuned on, used when nothing names another:
+#: ``mistral-5-nano``. ``BEST_LLM_VISION`` (or a saved ``pull`` selection) names
+#: another; ``OLLAMA_MODEL`` stays as a bare escape hatch for tests.
+DEFAULT_BASE: str = "mistral-5-nano"
 
 #: Hard cap on output length. W3C does not mandate a fixed maximum, but ~150
 #: characters is the upper bound that stays comfortable for screen-reader users.
@@ -305,7 +364,7 @@ def _cache_key(image_bytes: bytes, kind: str, lang: str, context: str, model: st
     context : str
         Page-context hint passed via ``--context``.
     model : str
-        Ollama model tag, e.g. ``qwen3-vl:8b``.
+        Model id, e.g. ``mistral-5-nano``.
 
     Returns
     -------
@@ -394,15 +453,34 @@ def _run_once(key: str, work: Callable[[], str]) -> str:
 
 
 def pick_default_model() -> str:
-    """Return the model tag: the bare ``OLLAMA_MODEL`` test hook, else the one
-    authorized model ``DEFAULT_BASE`` (``qwen3-vl:8b``).
+    """Return the model tag to ask for.
+
+    In order: the bare ``OLLAMA_MODEL`` test hook; the vision model the user
+    named (``BEST_LLM_VISION``, legacy ``SPREZZATURE_LLM_VISION``, or the
+    selection ``best-engine-ai-helper pull`` saved); else :data:`DEFAULT_BASE`
+    (``mistral-5-nano``). best-engine-ai-helper's own built-in default is skipped
+    on purpose: the suite runs on ``mistral-5-nano``, and nobody
+    chose the other one.
 
     Returns
     -------
     str
-        The model tag to pass to Ollama.
+        The model tag, before :func:`served_model` matches it to the server.
     """
-    return os.environ.get("OLLAMA_MODEL") or DEFAULT_BASE
+    if seam := os.environ.get("OLLAMA_MODEL"):
+        return seam
+    for var in ("BEST_LLM_VISION", "SPREZZATURE_LLM_VISION"):
+        if value := os.environ.get(var):
+            return value
+    try:
+        from best_engine_ai_helper.config import load_config
+    except ImportError:
+        return DEFAULT_BASE
+    saved = load_config()
+    for key in ("BEST_LLM_VISION", "SPREZZATURE_LLM_VISION"):
+        if isinstance(value := saved.get(key), str) and value:
+            return value
+    return DEFAULT_BASE
 
 
 #: Per-language phrases that the model must NOT begin its output with. W3C is
@@ -595,7 +673,7 @@ def prompt_for(kind: str, lang: str, context: str = "") -> str:
     Returns
     -------
     str
-        The fully assembled prompt, ready to send to Ollama.
+        The fully assembled prompt, ready to send to the model.
     """
     lang_line: str = _lang_instruction(lang)
     ctx: str = f" Page context: {context}." if context else ""
@@ -786,7 +864,7 @@ def describe_long(
     resize : int, optional
         Maximum long-edge in pixels for the image sent to the model.
     model : str or None, optional
-        Ollama model tag to use.
+        Model tag to ask for; :func:`pick_default_model` when ``None``.
 
     Returns
     -------
@@ -797,11 +875,13 @@ def describe_long(
     Raises
     ------
     SystemExit
-        With code ``2`` when Ollama is unreachable, ``1`` when the model
+        With code ``2`` when the server is unreachable, ``1`` when the model
         client (``best-engine-ai-helper``) is missing from the install.
     """
     lang = (lang or detect_lang()).lower()[:2]
-    model = model or pick_default_model()
+    # The id the server will answer with, so the cache key names the model
+    # that actually wrote the description.
+    model = served_model(model or pick_default_model())
     data: bytes = maybe_resize(load_image_bytes(src), resize)
 
     # The cache key distinguishes long descriptions from short alt by
@@ -810,19 +890,9 @@ def describe_long(
 
     def work() -> str:
         """The expensive half, inside the claim so it runs once per key."""
-        image_b64: str = base64.b64encode(data).decode("ascii")
-        payload: dict = {
-            "model": model,
-            "prompt": long_prompt_for(kind, lang, context),
-            "images": [image_b64],
-            "stream": False,
-            # Long descriptions need more tokens than short alt — 400 words
-            # comfortably fits in 600 tokens for most languages.
-            "options": {"temperature": 0.25, "num_predict": 600},
-        }
         # Long descriptions are NOT post-processed by ``post_process`` —
         # that would strip Markdown bullets and clip mid-list.
-        return _chat_or_exit(payload["prompt"], data, model).strip()
+        return _chat_or_exit(long_prompt_for(kind, lang, context), data, model).strip()
 
     return _run_once(key, work)
 
@@ -848,7 +918,7 @@ def compose_vocabulary_hint(terms: list[str]) -> str:
     """
     if not terms:
         return ""
-    # Cap at ~60 terms to keep the prompt compact and within Qwen3-VL's context.
+    # Cap at ~60 terms to keep the prompt compact and within the model's context.
     kept = terms[:60]
     return (
         " When labeling visible elements, prefer these specific names if "
@@ -888,8 +958,9 @@ def describe(
         Maximum long-edge in pixels for the image sent to the model.
         ``0`` disables resizing. Default ``1024``.
     model : str or None, optional
-        Ollama model tag to use. ``None`` (default) resolves the one authorized
-        model (``qwen3-vl:8b``) via :func:`pick_default_model`.
+        Model tag to ask for. ``None`` (default) resolves it via
+        :func:`pick_default_model` (``mistral-5-nano`` unless the user named
+        another).
     vocabulary : list of str or None, optional
         Project-vocabulary terms (brand / product / technical spellings) fed to
         the prompt so the model biases toward them instead of a near-miss.
@@ -903,7 +974,7 @@ def describe(
     Raises
     ------
     SystemExit
-        With code ``2`` when Ollama is unreachable or returns an HTTP error,
+        With code ``2`` when the server is unreachable or returns an HTTP error,
         ``1`` when the model client (``best-engine-ai-helper``) is missing
         from the install.
 
@@ -920,9 +991,10 @@ def describe(
     if kind == "decorative":
         return ""
 
-    # Normalize language and pick the model tag once so the cache key is stable.
+    # Normalize language and pick the model id once so the cache key is stable
+    # and names the model the server will actually answer with.
     lang = (lang or detect_lang()).lower()[:2]
-    model = model or pick_default_model()
+    model = served_model(model or pick_default_model())
 
     # Resize before computing the cache key so size-equivalent images share an
     # entry (two photos that downscale to the same JPEG hit the same key).
@@ -936,20 +1008,8 @@ def describe(
 
     def work() -> str:
         """The expensive half, inside the claim so it runs once per key."""
-        # Encode the image once. Base64 is what Ollama's REST API expects in
-        # the ``images`` array.
-        image_b64: str = base64.b64encode(data).decode("ascii")
-        payload: dict = {
-            "model": model,
-            "prompt": prompt_for(kind, lang, context) + vocab_suffix,
-            "images": [image_b64],
-            "stream": False,
-            # ``temperature`` low to make the output reproducible across runs.
-            # ``num_predict`` bounds the model output token count; alt text is
-            # short so 120 tokens is generous.
-            "options": {"temperature": 0.2, "num_predict": 120},
-        }
-        return post_process(_chat_or_exit(payload["prompt"], data, model), lang)
+        prompt = prompt_for(kind, lang, context) + vocab_suffix
+        return post_process(_chat_or_exit(prompt, data, model), lang)
 
     return _run_once(key, work)
 
@@ -1059,7 +1119,7 @@ def run(
         lang = detect_text_language(detection_text, fallback=detect_lang()) \
             if detection_text else detect_lang()
 
-    # The model is fixed (qwen3-vl:8b, the one authorized LLM); ``describe``
+    # The model is fixed (mistral-5-nano, the one authorized LLM); ``describe``
     # resolves it internally via ``pick_default_model`` — not user-selectable.
     text = describe(
         src,

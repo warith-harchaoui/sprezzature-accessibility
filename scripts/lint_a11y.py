@@ -2576,9 +2576,10 @@ def _build_cli() -> Any:
             "Draft the missing alt text and write it in, using the image AND "
             "the surrounding text of the very page being fixed. Separate from "
             "--fix on purpose: --fix is mechanical, offline and idempotent, "
-            "while this calls a local vision model, takes seconds per image, "
+            "while this calls a vision model, takes seconds per image, "
             "and writes prose a human should read before committing. Needs "
-            "Ollama and qwen3-vl:8b: sprezzature-accessibility-install-alt."
+            "an OpenAI-compatible server holding a vision model; check it "
+            "with sprezzature-accessibility-install-alt."
         ),
     )
     @click.option(

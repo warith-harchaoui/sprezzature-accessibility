@@ -12,8 +12,9 @@
 #   - Pillow               : downscales large images before sending them to
 #                            the model (`--resize`). A base dependency in
 #                            pyproject.toml since 2026-11-04.
-#   - best-engine-ai-helper: routes the actual VLM call, to the Ollama server
-#                            OLLAMA_URL names (localhost:11434 by default).
+#   - best-engine-ai-helper: routes the actual VLM call, to the OpenAI-
+#                            compatible server BEST_LLM_BASE_URL names
+#                            (localhost:11434 by default).
 #                            1.11.0 is the floor: `engine=` needs 1.1.0, and
 #                            nothing before 1.11.0 admits os-helper>=4.
 #   - wallet-helper        : memoizes those calls — content-addressed, bounded,

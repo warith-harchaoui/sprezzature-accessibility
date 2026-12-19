@@ -40,10 +40,11 @@ lines over 80 characters, and underlined text that is not a link. Six of the twe
 also ship a mechanical auto-fix (`--fix`), so the gate can repair what it safely
 can instead of only reporting it.
 
-The make half drafts the missing alt text with a local vision model (`qwen3-vl:8b`
-through Ollama), following the W3C image-purpose decision tree. `--fix-alt` does it
-in place, from the image and the text around it on the same page. Nothing leaves
-the machine, and every draft is a draft: a person reads it before it is committed.
+The make half drafts the missing alt text with a vision model on any
+OpenAI-compatible server (`mistral-5-nano`, Mistral 5 Nano, unless you name another), following the W3C
+image-purpose decision tree. `--fix-alt` does it in place, from the image and the
+text around it on the same page. With a server on your own machine, the images stay
+on it. Every draft stays a draft: a person reads it before it is committed.
 
 This package only ever reads source code, so it cannot catch what only shows up
 once a page renders in a browser: keyboard focus order, screen-reader announcement
@@ -102,13 +103,20 @@ pip install sprezzature-accessibility
 `pip install 'sprezzature-accessibility[dev]'` adds the test toolchain (pytest,
 ruff) and nothing else.
 
-The drafter also needs Ollama and the model on the machine. One command installs
-Ollama if it is missing (Homebrew, the official Linux installer, or winget on
-Windows), starts its daemon and pulls `qwen3-vl:8b`:
+The drafter also needs a model server, any one that speaks the OpenAI API:
+llama.cpp's `llama-server`, vLLM, LM Studio, Ollama or a cloud provider. Point
+`BEST_LLM_BASE_URL` at it (`http://localhost:11434` by default). Name the vision
+model with `BEST_LLM_VISION` when the server holds several, then check what the
+drafter will use.
 
 ```bash
+export BEST_LLM_BASE_URL=http://localhost:8080
 sprezzature-accessibility-install-alt
 ```
+
+With no server at hand, `sprezzature-accessibility-install-alt --ollama` installs
+Ollama (through Homebrew, the official Linux installer or winget on Windows),
+starts it, then pulls `mistral-5-nano` (the exact Ollama tag of this model is still to be confirmed).
 
 Images are downscaled before they are sent to the model: `--resize N` caps the
 longest edge at N pixels (1024 by default, 0 sends the original bytes).
@@ -246,7 +254,7 @@ make-a11y lint public/                    # the historical spelling of the same 
 | Lint HTML; `--fix`, `--fix-alt`, `--dry-run`, `--format`, `--ignore`, `--alt-lang`, `--list-rules` | `lint` | `sprezzature-accessibility-lint` |
 | Emit the comfortable-reading CSS preset (WCAG 1.4.12 spacing, 1.4.8 measure and alignment) | `reading` (or `text-spacing`) | `sprezzature-accessibility-reading` (or `sprezzature-accessibility-text-spacing`) |
 | Draft alt text for one image | `alt` | `sprezzature-accessibility-alt` (alias `make-alt`) |
-| Install Ollama, start it, pull `qwen3-vl:8b` | `install-alt` | `sprezzature-accessibility-install-alt` |
+| Check the model server the drafter will use (`--ollama` installs one) | `install-alt` | `sprezzature-accessibility-install-alt` |
 | Report or install the agent skill (see below) | `skill` | `sprezzature-accessibility-skill` |
 
 Both front-door spellings resolve to one callable over one table
@@ -287,10 +295,10 @@ characters. Interactive documentation is at `/docs`.
 
 With Docker, `docker compose up -d` builds the image and serves the API on port
 8000, with `./work` mounted at `/work`. `docker compose --profile alt up -d` also
-starts an Ollama container for the drafter, and the compose file sets
-`OLLAMA_URL=http://ollama:11434`: the drafter sends every model call to the
-address in `OLLAMA_URL` (`http://localhost:11434` when unset), and an error
-names that same address. The container runs
+starts an Ollama container as the drafter's model server. The compose file sets
+`BEST_LLM_BASE_URL=http://ollama:11434`. Point it at another OpenAI-compatible
+server to use that one instead. The drafter sends every model call to that
+address, which is also the one an error names. The container runs
 `sprezzature-accessibility-mcp`, so the same port answers both the HTTP routes
 and the MCP endpoint at `/mcp`.
 

@@ -149,7 +149,7 @@ ignore = ["E501"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # `-m "not eval"` keeps the LLM-output quality suite out of the default run:
-# it needs a running Ollama and a pulled model, so on a machine without one it
+# it needs a running model server (any OpenAI-compatible one), so on a machine without one it
 # skips every test and reports green for work it never did — and on a machine
 # *with* one it makes the default suite slow and non-deterministic. Opt in
 # with `pytest -m eval`.
@@ -171,5 +171,5 @@ testpaths = ["tests"]
 # wrong default for a suite whose whole argument is that a check must speak.
 addopts = '-ra --strict-markers -m "not eval"'
 markers = [
-    "eval: LLM-output quality tests under tests/eval/ (need Ollama running)",
+    "eval: LLM-output quality tests under tests/eval/ (need an OpenAI-compatible model server)",
 ]

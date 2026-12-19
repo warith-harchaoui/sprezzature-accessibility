@@ -572,7 +572,7 @@ approaches:
     Maturity and ecosystem: 5.0
     Commercial support: 5.0
   imputed_attributes: []
-- name: Qwen3-VL via Ollama
+- name: Mistral 5 Nano, local
   coordinates:
     axis_1: 0.3235
     axis_2: -0.163

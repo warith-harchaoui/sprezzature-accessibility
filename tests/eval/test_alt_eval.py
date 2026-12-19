@@ -2,8 +2,8 @@
 test_alt_eval — opt-in LLM-output checks for ``alt_from_ollama.describe``.
 
 The deterministic suite (``tests/test_alt_from_ollama.py``) mocks every
-network call. This module does the opposite: it actually runs the local
-Ollama model against a small set of **real Wikipedia images** and scores
+network call. This module does the opposite: it actually runs the vision
+model on the configured OpenAI-compatible server against a small set of **real Wikipedia images** and scores
 the generated alt text against human-written ground-truth alt + caption.
 
 Why Wikipedia rather than synthetic Pillow patterns? Because 64x64
@@ -28,8 +28,8 @@ default ``pytest`` run. Opt in with::
 Skips cleanly when:
 
 - The Wikipedia fixtures are missing (``truth.json`` not present).
-- The Ollama daemon is not reachable (``ollama_available`` fixture).
-- The vision model is not pulled (``require_model`` fixture).
+- No OpenAI-compatible server answers (``model_server`` fixture).
+- The server does not hold the vision model (``require_model`` fixture).
 - ``deepeval`` is not installed (``pytest.importorskip``).
 
 Assertions, per ``.private/tests.md``:
@@ -180,7 +180,7 @@ def _char_trigram_overlap(a: str, b: str) -> float:
 def test_alt_quality(
     filename: str,
     spec: dict,
-    ollama_available,
+    model_server,
     require_model,
 ) -> None:
     """
@@ -274,7 +274,7 @@ def test_alt_quality(
             f"score={faithfulness.score}, alt={alt!r}"
         )
     except Exception as exc:  # pragma: no cover - environment-dependent
-        # DeepEval needs its own model wiring; on a vanilla Ollama install
+        # DeepEval needs its own model wiring; on a plain local server
         # it often raises a configuration error. Fall back to a stdlib
         # character-trigram overlap floor — that still catches the
         # "model hallucinated something unrelated" regression, just with
@@ -290,7 +290,7 @@ def test_alt_quality(
 def test_decorative_returns_empty() -> None:
     """
     A ``kind="decorative"`` request must short-circuit to ``""`` with no
-    network round-trip, regardless of whether Ollama is up.
+    network round-trip, regardless of whether a model server is up.
 
     This test stays on the Pillow-synthetic ``decorative-pattern.png``
     deliberately: the short-circuit is the entire behaviour under test,

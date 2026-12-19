@@ -49,10 +49,12 @@ Six de ces vingt-sept règles disposent en plus d'une correction automatique mé
 au lieu de se contenter de le signaler.
 
 La moitié fabrication rédige le texte alternatif manquant avec un modèle de vision
-local (`qwen3-vl:8b` par Ollama), en suivant l'arbre de décision du W3C sur la
+servi par n'importe quel serveur compatible avec l'API d'OpenAI (`mistral-5-nano`, Mistral 5 Nano, si
+vous n'en nommez pas un autre), en suivant l'arbre de décision du W3C sur la
 fonction des images. `--fix-alt` le fait sur place, à partir de l'image et du texte
-qui l'entoure sur la même page. Rien ne quitte la machine, et chaque proposition
-reste un brouillon : une personne la relit avant qu'elle ne soit enregistrée.
+qui l'entoure sur la même page. Avec un serveur sur votre machine, les images ne la
+quittent pas. Chaque proposition reste un brouillon : une personne la relit avant
+qu'elle ne soit enregistrée.
 
 Ce paquet ne lit que du code source : il ne peut donc pas détecter ce qui n'apparaît
 qu'une fois la page affichée dans un navigateur, l'ordre de parcours au clavier, le
@@ -116,13 +118,18 @@ pip install sprezzature-accessibility
 `pip install 'sprezzature-accessibility[dev]'` ajoute l'outillage de test (pytest,
 ruff) et rien d'autre.
 
-Le rédacteur a aussi besoin d'Ollama et du modèle sur la machine. Une commande
-installe Ollama s'il manque (Homebrew, l'installateur officiel sous Linux, ou winget
-sous Windows), démarre son démon et télécharge `qwen3-vl:8b` :
+Le rédacteur a aussi besoin d'un serveur de modèles qui parle l'API d'OpenAI : `llama-server` de llama.cpp, vLLM, LM Studio, Ollama ou un fournisseur en ligne. `BEST_LLM_BASE_URL` donne son adresse (`http://localhost:11434` par défaut).
+Quand le serveur tient plusieurs modèles, `BEST_LLM_VISION` nomme celui de vision.
+La commande suivante vérifie ensuite ce que le rédacteur utilisera.
 
 ```bash
+export BEST_LLM_BASE_URL=http://localhost:8080
 sprezzature-accessibility-install-alt
 ```
+
+Sans serveur sous la main, `sprezzature-accessibility-install-alt --ollama` installe
+Ollama (par Homebrew, l'installateur officiel sous Linux ou winget sous Windows), le
+démarre puis télécharge `mistral-5-nano` (le tag exact de ce modèle chez Ollama reste à confirmer).
 
 Les images sont réduites avant d'être envoyées au modèle : `--resize N` limite le
 plus grand côté à N pixels (1024 par défaut, 0 envoie les octets d'origine).
@@ -265,7 +272,7 @@ make-a11y lint public/                    # l'orthographe historique de la même
 | Lint du HTML ; `--fix`, `--fix-alt`, `--dry-run`, `--format`, `--ignore`, `--alt-lang`, `--list-rules` | `lint` | `sprezzature-accessibility-lint` |
 | Génère le préréglage CSS de lecture confortable (espacement WCAG 1.4.12, longueur de ligne et alignement 1.4.8) | `reading` (ou `text-spacing`) | `sprezzature-accessibility-reading` (ou `sprezzature-accessibility-text-spacing`) |
 | Rédige le texte alternatif d'une image | `alt` | `sprezzature-accessibility-alt` (alias `make-alt`) |
-| Installe Ollama, le démarre, télécharge `qwen3-vl:8b` | `install-alt` | `sprezzature-accessibility-install-alt` |
+| Vérifie le serveur de modèles du rédacteur (`--ollama` en installe un) | `install-alt` | `sprezzature-accessibility-install-alt` |
 | Vérifie ou installe le skill d'agent (voir plus bas) | `skill` | `sprezzature-accessibility-skill` |
 
 Les deux orthographes de la porte d'entrée résolvent vers le même appelable, sur
@@ -307,10 +314,10 @@ documentation interactive est sur `/docs`.
 
 Avec Docker, `docker compose up -d` construit l'image et sert l'API sur le port
 8000, avec `./work` monté sur `/work`. `docker compose --profile alt up -d` démarre
-en plus un conteneur Ollama pour le rédacteur, et le compose pose
-`OLLAMA_URL=http://ollama:11434` : le rédacteur envoie chaque appel au modèle à
-l'adresse de `OLLAMA_URL` (`http://localhost:11434` si elle est absente), et une
-erreur nomme cette même adresse. Le conteneur lance
+en plus un conteneur Ollama, qui sert de serveur de modèles au rédacteur. Le
+compose pose `BEST_LLM_BASE_URL=http://ollama:11434`. Pour passer à un autre
+serveur compatible avec l'API d'OpenAI, changez cette adresse. Le rédacteur y
+envoie chaque appel au modèle. Une erreur nomme la même adresse. Le conteneur lance
 `sprezzature-accessibility-mcp` : le même port répond aux routes HTTP et au point
 MCP sur `/mcp`.
 

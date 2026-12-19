@@ -658,7 +658,7 @@ Signal precision: 3
 Free or open source: 1
 Local and offline: 1
 Maturity and ecosystem: 5
-Commercial support: 5</title></g><text x="806.0" y="662.8" font-size="14" fill="#1C1C1E" text-anchor="start">Azure AI Vision</text><g class="sp-dot" tabindex="0" role="img" aria-label="Tools: Qwen3-VL via Ollama
+Commercial support: 5</title></g><text x="806.0" y="662.8" font-size="14" fill="#1C1C1E" text-anchor="start">Azure AI Vision</text><g class="sp-dot" tabindex="0" role="img" aria-label="Tools: Mistral 5 Nano, local
 Runs without a browser: 5
 Speed in continuous integration: 1
 Fit for a pre-commit hook: 1
@@ -673,7 +673,7 @@ Signal precision: 2
 Free or open source: 5
 Local and offline: 5
 Maturity and ecosystem: 4
-Commercial support: 1"><circle cx="641.2" cy="494.6" r="7.36" fill="#D3B852" stroke="white" stroke-width="1" opacity="0.95"/><title>Tools: Qwen3-VL via Ollama
+Commercial support: 1"><circle cx="641.2" cy="494.6" r="7.36" fill="#D3B852" stroke="white" stroke-width="1" opacity="0.95"/><title>Tools: Mistral 5 Nano, local
 Runs without a browser: 5
 Speed in continuous integration: 1
 Fit for a pre-commit hook: 1
@@ -688,4 +688,4 @@ Signal precision: 2
 Free or open source: 5
 Local and offline: 5
 Maturity and ecosystem: 4
-Commercial support: 1</title></g><text x="653.7" y="530.2" font-size="14" fill="#1C1C1E" text-anchor="start">Qwen3-VL via Ollama</text><text x="612.0" y="26" font-size="18" font-weight="bold" fill="#000" text-anchor="middle">Tools in the Quadrant</text></svg>
+Commercial support: 1</title></g><text x="653.7" y="530.2" font-size="14" fill="#1C1C1E" text-anchor="start">Mistral 5 Nano, local</text><text x="612.0" y="26" font-size="18" font-weight="bold" fill="#000" text-anchor="middle">Tools in the Quadrant</text></svg>

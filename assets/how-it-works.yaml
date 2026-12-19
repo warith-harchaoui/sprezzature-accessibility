@@ -28,7 +28,7 @@ en:
         - label: Read the page around the image
           note: the heading above it, the caption under it, the sentence it illustrates
         - label: Ask a vision model on your own machine
-          note: Ollama, locally. No image is uploaded anywhere, so a private screenshot stays private.
+          note: Mistral 5 Nano on a local server. No image is uploaded anywhere, so a private screenshot stays private.
       result:
         label: The alt text, written into the page
         note: drafted against the W3C decision tree, and put in front of you to read before it ships
@@ -66,7 +66,7 @@ fr:
         - label: Lire la page autour de l'image
           note: le titre au-dessus, la légende en dessous, la phrase qu'elle illustre
         - label: Interroger un modèle de vision sur votre machine
-          note: Ollama, en local. Aucune image n'est envoyée ailleurs, une capture d'écran privée le reste.
+          note: Mistral 5 Nano sur un serveur local. Aucune image n'est envoyée ailleurs, une capture d'écran privée le reste.
       result:
         label: Un texte alternatif, écrit dans la page
         note: rédigé selon l'arbre de décision du W3C, et soumis à votre lecture avant publication

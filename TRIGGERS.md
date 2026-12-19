@@ -74,7 +74,7 @@ tool.
 | `list_kinds` | "Which image purpose is this?" The six purposes, each with what it is for. |
 | `draft_alt_text` (alt) | "Describe this image as alt text." One image, one declared purpose, optional long description. |
 | reading (alias text-spacing) | "Give readers a comfortable-reading toggle", "make this page easier for dyslexic readers". Emits the reading preset in CSS (Cascading Style Sheets, the rules that set a page's colours, fonts and spacing) into the project: WCAG 1.4.12 spacing, lines of 70 characters, start-aligned, upright, in their own case. |
-| install-alt | "The drafter cannot reach a model." Installs Ollama, starts it, pulls `qwen3-vl:8b`. |
+| install-alt | "The drafter cannot reach a model." Checks the OpenAI-compatible server at `BEST_LLM_BASE_URL`; `--ollama` installs Ollama when none answers. |
 | `health` | "Is the server up?" Use only to diagnose a connection. |
 
 The common shape is the repair, and the order matters: lint first, fix what it

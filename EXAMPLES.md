@@ -123,10 +123,11 @@ Exits 0 always (preview, not a verdict).
 sprezzature-accessibility-lint --fix-alt public/index.html
 ```
 
-Every `<img>` without `alt` gets a draft from the local vision model, made from
-the image and the text around it in that page. One line per draft goes to stderr,
-then a reminder that drafts are drafts. The mechanical fixes run in the same pass.
-It needs Ollama and `qwen3-vl:8b` (`sprezzature-accessibility-install-alt`).
+Every `<img>` without `alt` gets a draft from the vision model, made from the
+image and the text around it in that page. One line per draft goes to stderr, then
+a reminder that drafts are drafts. The mechanical fixes run in the same pass. The
+drafts need an OpenAI-compatible server holding a vision model;
+`sprezzature-accessibility-install-alt` checks it.
 
 One image at a time, with its purpose declared:
 

@@ -2,6 +2,24 @@
 
 All notable changes to sprezzature-accessibility are documented here.
 
+## [Unreleased]
+
+### Changed
+
+- **The alt-text drafter needs an OpenAI-compatible server, nothing more.** It
+  used to call Ollama's own engine, so llama.cpp's `llama-server`, vLLM or LM
+  Studio could not serve it. Calls now go to `POST /v1/chat/completions` at
+  `BEST_LLM_BASE_URL` (`OLLAMA_URL` still read as an older name). The model
+  list comes from `GET /v1/models`. The model is `BEST_LLM_VISION` when set,
+  else `qwen3-vl:8b`. A server holding a single model answers with that one.
+  `tests/test_only_an_openai_server_is_required.py`.
+- **`sprezzature-accessibility-install-alt` checks before it installs.** It
+  asks the configured server for its models, then stops when one fits.
+  Installing Ollama now waits for `--ollama`, as one way among several to get a
+  server.
+- **The eval suite finds its server on `/v1/models`**, at the drafter's own
+  address, instead of Ollama's `/api/tags`.
+
 ## [1.6.1] — 2026-12-10
 
 ### Fixed

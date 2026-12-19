@@ -1,20 +1,27 @@
 # AI-assisted alt text
 
-The drafting half of this package writes `alt` text for an image, following the
+The drafting half of this package writes `alt` text for an image. It follows the
 W3C (World Wide Web Consortium, the body that writes the web's standards) / WAI
 (Web Accessibility Initiative) image decision tree
-(<https://www.w3.org/WAI/tutorials/images/decision-tree/>). It uses a **local
-vision model served by Ollama**: nothing leaves the machine.
+(<https://www.w3.org/WAI/tutorials/images/decision-tree/>). It uses a **vision
+model on any OpenAI-compatible server**, such as llama.cpp's `llama-server`,
+vLLM, LM Studio, SGLang, Ollama or a cloud provider. With a server on your own
+machine, the image stays on that machine.
 
-- **Model:** `qwen3-vl:8b`, the one model this package uses. The call goes through
-  `best_engine_ai_helper.llm.chat` with an explicit engine descriptor: backend
-  `ollama`, the endpoint below, this model.
-- **Endpoint:** `http://localhost:11434`, overridden by `OLLAMA_URL`. That is the
-  address the call reaches and the one an error message names. The
-  `SPREZZATURE_LLM_*` variables best-engine-ai-helper reads on its own do not move
-  it (until 2026-11-05 they did, and the message then named a server nobody called).
-- `OLLAMA_MODEL` exists as an escape hatch for tests. It is not a supported way to
-  choose another model.
+- **What the server must offer:** `POST /v1/chat/completions` with images, plus
+  `GET /v1/models` to list its models. Any server with those routes will do. The
+  call goes through `best_engine_ai_helper.llm.chat` with an explicit engine
+  descriptor that names the OpenAI wire format, the address and the model
+  described next.
+- **Address:** `BEST_LLM_BASE_URL`, with `http://localhost:11434` as the default
+  (Ollama's port, which also answers the OpenAI API). `OLLAMA_URL` still works as
+  an older name. The call reaches that address. An error message names the same
+  one. A server that wants a key reads it from `BEST_LLM_API_KEY`.
+- **Model:** `BEST_LLM_VISION`, or the selection `best-engine-ai-helper pull`
+  saved, else `mistral-5-nano` (Mistral 5 Nano), the suite's one local model.
+  The prompts were first tuned on `qwen3-vl:8b`, the model before it. A server
+  holding a single model answers with it, whatever the tag. The command line has
+  no `--model` flag. `OLLAMA_MODEL` exists only as an escape hatch for tests.
 
 Runtime: Python 3.10 to 3.13, the same range as the package.
 
@@ -36,27 +43,35 @@ strategy before drafting anything. The six purposes are the values of `--kind`
 `alt=""` is the empty-alt signal. **Never omit the `alt` attribute**: a screen
 reader then reads the file name.
 
-## Install Ollama and pull the model
+## Check the model server
 
-The Python dependencies come with `pip install sprezzature-accessibility`. Ollama
-and the model weights do not, so one command installs them:
+The Python dependencies come with `pip install sprezzature-accessibility`. The
+model server does not. Start any OpenAI-compatible server that holds a vision
+model, point `BEST_LLM_BASE_URL` at it, then check what the drafter will use:
 
 ```bash
+llama-server -m model.gguf --mmproj mmproj.gguf --port 8080
+export BEST_LLM_BASE_URL=http://localhost:8080
 sprezzature-accessibility-install-alt
 ```
 
-It:
+The check reads `GET /v1/models` and prints what the server lists, with the
+model the drafter will ask for. On this path it installs nothing. When the
+server lists several models and none matches, it says to set `BEST_LLM_VISION`.
 
-- installs Ollama if it is missing, with the package manager the host has:
-  Homebrew (`brew install ollama`) on macOS, and on Linux when Homebrew is present;
-  the official installer script on other Linux hosts; `winget install
-  Ollama.Ollama` on Windows;
-- starts the Ollama daemon if it is not already running;
-- pulls `qwen3-vl:8b`.
+With no server at hand, `--ollama` provides one, as a convenience:
 
-Re-running it is harmless: it does nothing when Ollama and the model are present.
-With Docker, `docker compose --profile alt up -d` starts an Ollama container beside
-the API (Application Programming Interface, the door other programs use) instead.
+```bash
+sprezzature-accessibility-install-alt --ollama
+```
+
+When no server answers, it installs Ollama with the host's package manager:
+Homebrew on macOS (also on Linux when Homebrew is present), the official
+installer script on other Linux hosts, `winget install Ollama.Ollama` on Windows.
+It then starts Ollama, pulls the model, then reads `/v1/models` again. Running it
+twice does no harm. With Docker, `docker compose --profile alt up -d` starts an
+Ollama container beside the API (Application Programming Interface, the door
+other programs use) instead.
 
 ## Generate alt text
 
@@ -135,15 +150,12 @@ same arguments except `vocabulary`.
 
 ### HTTP
 
-`POST /v1/alt` (MCP tool `draft_alt_text`) takes `src`, `kind`, `lang`, `context`,
-`resize`, `model`, `vocabulary` and `long`, and returns `alt`, `long`, `lang`,
-`kind` and `draft` (always true). `src` is a path the server opens or an `http(s)`
-URL it fetches, so keep the port on a trusted network (`docker-compose.yml` publishes it on `127.0.0.1` only). It answers 502 when the model
-cannot be reached, 503 when the model client is missing from the install, and 404
-when the image cannot be read, as a file or as a URL. A browser page cannot call Ollama directly
-(Ollama does not answer CORS (Cross-Origin Resource Sharing, the permission a
-server gives a page from another site to call it) requests from web pages), so this route is the proxy
-to put in front of it.
+`POST /v1/alt` (MCP tool `draft_alt_text`) takes `src`, `kind`, `lang`, `context`, `resize`, `model`, `vocabulary` and `long`. It returns
+`alt`, `long`, `lang`, `kind` and `draft` (always true). `src` is a path the server opens or an `http(s)` URL it fetches, so keep the port
+on a trusted network (`docker-compose.yml` publishes it on `127.0.0.1` only). The route answers 502 when the model cannot be reached, 503
+when the model client is missing from the install, 404 when the image cannot be read as a file or as a URL. Many model servers refuse calls
+from a web page on another site (CORS, Cross-Origin Resource Sharing, the permission a server gives such a page). This route is the proxy to
+put in front of one.
 
 ## Rules the prompt enforces
 
@@ -196,11 +208,11 @@ Drafts are cached on disk so the same input never reaches the model twice.
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| Model unreachable, exit code 2 (502 over HTTP) | Daemon not running | `sprezzature-accessibility-install-alt` (harmless to re-run) or `ollama serve`. |
-| Exit code 1 (503 over HTTP), "model client … missing" | `best-engine-ai-helper` absent, as after a `--no-deps` install | `pip install sprezzature-accessibility`. Starting Ollama does not help. |
-| `Error: model not found` | Model never pulled | Re-run the installer, or `ollama pull qwen3-vl:8b`. |
+| Model unreachable, exit code 2 (502 over HTTP) | No server at `BEST_LLM_BASE_URL` | Start the server, or fix the address; `sprezzature-accessibility-install-alt` says what answers there. |
+| Exit code 1 (503 over HTTP), "model client … missing" | `best-engine-ai-helper` absent, as after a `--no-deps` install | `pip install sprezzature-accessibility`. Starting a server does not help. |
+| `model not found` from the server | The server holds several models, none of them the one asked for | Set `BEST_LLM_VISION` to one of the ids `sprezzature-accessibility-install-alt` lists. |
 | Garbled or hallucinated text | Very small or very large image | The image is downscaled to 1024 px by default; improve the source or try `--resize 768`. |
-| Very slow first call | First inference loads the weights | Later calls are faster; keep the daemon up. |
+| Very slow first call | First inference loads the weights | Later calls are faster; keep the server up. |
 
 ## Related: meta tags
 
@@ -210,7 +222,7 @@ package.
 
 ## Checklist
 
-- [ ] `sprezzature-accessibility-install-alt` ran and the model is in `ollama list`.
+- [ ] `sprezzature-accessibility-install-alt` names the model the drafter will use.
 - [ ] `sprezzature-accessibility-alt <test image>` returns a non-empty string.
 - [ ] Decorative images use `alt=""` alone (no `role="presentation"`, no `aria-hidden`).
 - [ ] Every AI-drafted `alt` is reviewed by a person before it is committed.

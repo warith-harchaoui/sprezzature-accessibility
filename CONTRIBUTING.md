@@ -22,8 +22,9 @@ pytest -q
 ```
 
 The default run deselects the `eval` marker. Those tests judge the quality of
-real model output and need a running Ollama with `qwen3-vl:8b`; run them with
-`pytest -m eval` (see `tests/fixtures/images/README.md`).
+real model output. They need an OpenAI-compatible server holding a vision
+model, at the address in `BEST_LLM_BASE_URL`. `pytest -m eval` runs them (see
+`tests/fixtures/images/README.md`).
 
 ## Lint and types
 
