@@ -6,11 +6,24 @@ All notable changes to sprezzature-accessibility are documented here.
 
 ## [1.7.0] — 2026-12-19
 
+### Fixed
+
+- **A model server not up yet is asked again.** The list of served models was
+  kept for the whole process even when the server did not answer, so an HTTP
+  API started before its model server sent the bare tag until it restarted.
+- **The fast suite no longer reaches a real server or the network.** The
+  single-flight test read the model listing from whatever server the machine
+  had configured. The hook-install test, which builds a venv and runs
+  `pip install`, is marked `packaging` and runs as its own CI step. The fast
+  suite went from about 6 minutes to under 1.
+- `tests/test_the_model_is_fixed.py` checked `alt_cli.py` twice and `cli.py`
+  never.
+
 ### Changed
 
 - **Mistral 5 Nano is the suite's one local model** (`mistral-5-nano`), decided by Warith HARCHAOUI on
   2026-12-19; `qwen3-vl:8b` is no longer named anywhere in the code. Requires
-  `best-engine-ai-helper>=1.14.0`, the first release with its `server` module.
+  `best-engine-ai-helper>=1.14.1`, the first release on PyPI with its `server` module.
 - **The alt-text drafter needs an OpenAI-compatible server, nothing more.** It
   used to call Ollama's own engine, so llama.cpp's `llama-server`, vLLM or LM
   Studio could not serve it. Calls now go to `POST /v1/chat/completions` at

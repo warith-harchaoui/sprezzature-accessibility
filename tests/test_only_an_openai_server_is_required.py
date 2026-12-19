@@ -120,6 +120,21 @@ def test_a_tag_the_server_lists_is_kept(engine: Any, monkeypatch: pytest.MonkeyP
     assert engine.served_model("mistral-5-nano") == "mistral-5-nano"
 
 
+def test_a_server_not_up_yet_is_asked_again(engine: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The API often starts before its model server; the first miss is not kept."""
+    answers = iter([requests.ConnectionError("not up"), _listing("only-model.gguf")])
+
+    def get(url: str, **kw: Any) -> MagicMock:
+        answer = next(answers)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(requests, "get", get)
+    assert engine.served_model("mistral-5-nano") == "mistral-5-nano"
+    assert engine.served_model("mistral-5-nano") == "only-model.gguf"
+
+
 # ── the installer ─────────────────────────────────────────────────────────
 
 

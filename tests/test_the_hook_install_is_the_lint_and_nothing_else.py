@@ -54,6 +54,10 @@ from pathlib import Path
 
 import pytest
 
+#: A real venv and a pip install from the network: minutes, so out of the
+#: default run; CI runs it as its own step.
+pytestmark = pytest.mark.packaging
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 #: What the hook install adds **on top of whatever a fresh venv already has**.

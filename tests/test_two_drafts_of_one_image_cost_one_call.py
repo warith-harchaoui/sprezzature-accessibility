@@ -48,6 +48,8 @@ import alt_from_ollama as alt
 
 alt.CACHE_DIR = __import__("pathlib").Path(sys.argv[2])
 alt.NO_CACHE = False
+# No server listing either: a draft must never reach a real model server.
+alt.served_model = lambda model: model
 seconds = float(sys.argv[4])
 log = sys.argv[5]
 

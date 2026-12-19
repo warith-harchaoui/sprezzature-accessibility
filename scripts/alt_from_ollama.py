@@ -196,9 +196,12 @@ def served_model(model: str) -> str:
 
     Delegates to ``best_engine_ai_helper.server.pick_model``: the tag wins when
     the server lists it or lists nothing readable; a server holding a single
-    model gets that one. The listing (``GET /v1/models``) is read once per
-    address and process. Without best-engine-ai-helper, ``model`` comes back
-    unchanged and the call itself reports the broken install.
+    model gets that one. A listing (``GET /v1/models``) is read once per
+    address and process. An unreachable server is not remembered: the HTTP
+    API often starts before its model server, and a remembered miss would send
+    the bare tag for the rest of the process. Without best-engine-ai-helper,
+    ``model`` comes back unchanged and the call itself reports the broken
+    install.
     """
     try:
         from best_engine_ai_helper import server
@@ -206,7 +209,10 @@ def served_model(model: str) -> str:
         return model
     url = server_url()
     if url not in _SERVED:
-        _SERVED[url] = server.served_models(url)
+        listed = server.served_models(url)
+        if listed is None:
+            return str(server.pick_model(model, None))
+        _SERVED[url] = listed
     return str(server.pick_model(model, _SERVED[url]))
 
 

@@ -40,7 +40,7 @@ DECLARERS = (
 #: added to either parser would be just as user-facing as one in the engine.
 REACHABLE = DECLARERS + (
     ROOT / "sprezzature_accessibility" / "alt_cli.py",
-    ROOT / "sprezzature_accessibility" / "alt_cli.py",
+    ROOT / "sprezzature_accessibility" / "cli.py",
     ROOT / "sprezzature_accessibility" / "api.py",
 )
 
