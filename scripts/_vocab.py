@@ -12,8 +12,8 @@ its model.
 Two scripts in the wider sprezzature-* suite use it this way: this
 repository's own :mod:`captions_from_whisper` (which runs Whisper, through
 whisper.cpp / pywhispercpp), and a sibling repository's
-:mod:`alt_from_ollama` (which runs a vision model, Mistral 5 Nano by default,
-on an OpenAI-compatible server). Both accept the vocabulary in any of four shapes, and it is this
+:mod:`alt_from_ollama` (which runs a vision model on an OpenAI-compatible
+server). Both accept the vocabulary in any of four shapes, and it is this
 module's job to figure out which shape was given and turn it into a plain
 list of terms:
 
