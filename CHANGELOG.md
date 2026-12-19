@@ -4,14 +4,19 @@ All notable changes to sprezzature-accessibility are documented here.
 
 ## [Unreleased]
 
+## [1.7.0] — 2026-12-19
+
 ### Changed
 
+- **Mistral 5 Nano is the suite's one local model** (`mistral-5-nano`), decided by Warith HARCHAOUI on
+  2026-12-19; `qwen3-vl:8b` is no longer named anywhere in the code. Requires
+  `best-engine-ai-helper>=1.14.0`, the first release with its `server` module.
 - **The alt-text drafter needs an OpenAI-compatible server, nothing more.** It
   used to call Ollama's own engine, so llama.cpp's `llama-server`, vLLM or LM
   Studio could not serve it. Calls now go to `POST /v1/chat/completions` at
   `BEST_LLM_BASE_URL` (`OLLAMA_URL` still read as an older name). The model
   list comes from `GET /v1/models`. The model is `BEST_LLM_VISION` when set,
-  else `qwen3-vl:8b`. A server holding a single model answers with that one.
+  else `mistral-5-nano`. A server holding a single model answers with that one.
   `tests/test_only_an_openai_server_is_required.py`.
 - **`sprezzature-accessibility-install-alt` checks before it installs.** It
   asks the configured server for its models, then stops when one fits.
