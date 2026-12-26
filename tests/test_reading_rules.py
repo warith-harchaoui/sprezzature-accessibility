@@ -315,3 +315,18 @@ def test_the_command_runs_under_its_new_name(flags: list[str], capsys) -> None:
     assert ("max-width" in out) is (flags != ["--spacing-only"])
     if flags[:1] == ["--measure"]:
         assert "max-width: 65ch;" in out
+
+
+def test_a_finding_quotes_its_words_in_reading_order() -> None:
+    # The hub's repair pass finds the element again by the quoted words. With
+    # the text after a link quoted before the link's own text ("“, 17 November
+    # 2026 Nvidia · …”"), it found nothing and four sources of eight stayed
+    # unbounded on the News page (2026-12-26).
+    item = (
+        '<ol><li><a href="/x">Nvidia · Financial results for the third quarter '
+        'of fiscal 2027 and a long enough title</a>, 17 November 2026</li></ol>'
+    )
+    page = f'<html lang="en"><body>{item}</body></html>'
+    messages = [f.message for f in lint_html(page) if f.rule == "body-text-line-too-long"]
+    assert messages, "the unbounded item is a finding"
+    assert all("“Nvidia · Financial" in m for m in messages)

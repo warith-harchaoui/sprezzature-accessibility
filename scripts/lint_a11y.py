@@ -158,6 +158,9 @@ class Element:
         Concatenated text content of the element (children stripped).
     children : list of Element
         Direct element children, in source order.
+    parts : list of str or Element
+        Text chunks and children interleaved in source order, so the words of
+        ``<li><a>title</a>, date</li>`` read "title , date", not "date title".
     parent : Element or None
         Parent element, or ``None`` for the synthetic root.
     """
@@ -167,6 +170,7 @@ class Element:
     line: int = 0
     text: str = ""
     children: list[Element] = field(default_factory=list)
+    parts: list[str | Element] = field(default_factory=list, repr=False, compare=False)
     parent: Element | None = None
     #: Memo for ``_shown``: ``None`` until asked.
     shown: bool | None = field(default=None, repr=False, compare=False)
@@ -237,6 +241,7 @@ class TreeBuilder(HTMLParser):
             parent=self.stack[-1],
         )
         self.stack[-1].children.append(elem)
+        self.stack[-1].parts.append(elem)
         # Void elements never push onto the stack — they would otherwise leak
         # if the source forgets a trailing ``/``.
         if tag.lower() not in VOID_ELEMENTS:
@@ -264,6 +269,7 @@ class TreeBuilder(HTMLParser):
         """Accumulate visible text for rules that inspect element content."""
         if self.stack and data.strip():
             self.stack[-1].text += data
+            self.stack[-1].parts.append(data)
 
 
 def walk(elem: Element) -> Iterator[Element]:
@@ -1301,13 +1307,18 @@ def _words(elem: Element, stop: Callable[[Element], bool]) -> list[str]:
     # Iterative for the same reason as :func:`walk`: depth is the author's to
     # choose, the interpreter's recursion limit is not.
     words: list[str] = []
-    stack: list[Element] = [elem]
+    stack: list[str | Element] = [elem]
     while stack:
         node = stack.pop()
-        words.extend(node.text.split())
+        if isinstance(node, str):
+            words.extend(node.split())
+            continue
+        # ``parts`` keeps the text around each child where it was; an element
+        # built by hand (tests) may carry only ``text`` and ``children``.
+        parts = node.parts or [node.text, *node.children]
         stack.extend(
-            child for child in reversed(node.children)
-            if not stop(child) and _visible(child)
+            part for part in reversed(parts)
+            if isinstance(part, str) or (not stop(part) and _visible(part))
         )
     return words
 
