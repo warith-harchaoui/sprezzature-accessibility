@@ -1,66 +1,52 @@
 #!/usr/bin/env bash
-# Pre-push gate: block the push on a lint, type or test failure, so a red local
-# state never reaches CI. The steps mirror this repository's own workflow, in
-# the same order, so "the hook passed" and "CI will pass" mean the same thing.
+# Local CI of sprezzature-accessibility (rule of 2026-12-27: no GitHub Actions).
+#
+# Replays the `run:` steps of .github/workflows/ci.yml, in its order, on the
+# commit being pushed, inside a detached worktree: the working tree often holds
+# other sessions' work in progress, which CI must not judge. PYTHONPATH points
+# at the worktree, otherwise the editable install would import the main tree.
+#
+# Job `test`: its install step (`pip install -e . -r requirements-dev.txt`) is
+# skipped, the shared environment already has those dependencies, and running
+# it would repoint the editable install at a temporary directory.
+# Job `floor`: runs as written (install the package on Python 3.10, import it),
+# in a throwaway uv virtualenv, since the install is the point of that job.
+#
+# The mypy and eval-collect steps this hook used to run are not in ci.yml, so
+# they left with the move to the workflow's exact sequence.
 #
 # One-time setup per clone (the repo config already does it here):
 #   git config core.hooksPath .githooks
-# Bypass, rare and deliberate only:
-#   git push --no-verify
 set -euo pipefail
-cd "$(git rev-parse --show-toplevel)"
+root="$(git rev-parse --show-toplevel)"
+py=""
+for cand in "${PYTHON:-}" python python3; do
+    [[ -n "$cand" ]] || continue
+    if command -v "$cand" >/dev/null 2>&1 && "$cand" -c "import pytest" >/dev/null 2>&1; then py="$cand"; break; fi
+done
+[[ -n "$py" ]] || { echo "[pre-push] no Python with pytest - push refused."; exit 1; }
+pybin="$(dirname "$(command -v "$py")")"
 
-echo "[pre-push] ruff..."
-ruff check . || { echo "[pre-push] ruff failed - push aborted."; exit 1; }
+while read -r _local_ref local_sha _remote_ref _remote_sha; do
+    [[ "$local_sha" =~ ^0+$ ]] && continue   # branch deletion: nothing to test
+    base="$(mktemp -d)"
+    wt="$base/ci"
+    git -C "$root" worktree add --detach "$wt" "$local_sha" >/dev/null 2>&1
+    trap 'git -C "$root" worktree remove --force "$wt" >/dev/null 2>&1 || true; rm -rf "$base"' EXIT
+    cd "$wt"
+    export CI=true PYTHONPATH="$wt" PATH="$pybin:$PATH"
 
-# mypy, with one known condition tolerated and nothing else.
-#
-# numpy >= 2.3 ships stubs written with PEP 695 `type` statements, which mypy
-# accepts only from python_version 3.12; mypy.ini pins 3.10 on purpose, to
-# keep checking against the oldest Python this package supports. numpy is not
-# imported here -- it arrives through pydantic's type graph -- so on a machine
-# that happens to have it, mypy stops inside that stub having checked none of
-# our code. CI installs no numpy and is green. The long form is in mypy.ini.
-#
-# Aborting on it made this hook unpassable on any developer machine with numpy
-# installed, which is most of them. An unpassable hook teaches `--no-verify`,
-# and that skips ruff and the tests as well, so the gate was costing more than
-# it caught.
-#
-# The rule is the narrow one: tolerate a failure only when every error mypy
-# reported lies outside this repository. In-repo errors are relative paths and
-# third-party ones are absolute, so one error in our own files still stops the
-# push -- as does a failure that reports no errors at all, which is a mypy
-# that broke rather than a stub that did.
-mypy_gate() {
-  local out errs rc=0
-  out=$(mypy "$@" 2>&1) || rc=$?
-  [ "$rc" -eq 0 ] && return 0
-  errs=$(printf '%s\n' "$out" | grep ': error:' || true)
-  if [ -z "$errs" ] || printf '%s\n' "$errs" | grep -qv '^/'; then
-    printf '%s\n' "$out"
-    return 1
-  fi
-  echo "[pre-push] mypy stopped inside a third-party stub having checked none"
-  echo "           of this package, and reported nothing in our own files."
-  echo "           Known condition, see mypy.ini. Treated as a skip, not a pass."
-  return 0
-}
+    echo "[pre-push] local CI on ${local_sha:0:8}, job test: ruff..."
+    ruff check . || { echo "[pre-push] ruff red - push refused."; exit 1; }
+    echo "[pre-push] pytest..."
+    "$py" -m pytest -q -p no:cacheprovider || { echo "[pre-push] pytest red - push refused."; exit 1; }
+    echo "[pre-push] pytest (packaging)..."
+    "$py" -m pytest -q -m packaging -p no:cacheprovider || { echo "[pre-push] packaging tests red - push refused."; exit 1; }
 
-echo "[pre-push] mypy..."
-mypy_gate sprezzature_accessibility && mypy_gate scripts || { echo "[pre-push] mypy failed - push aborted."; exit 1; }
-
-# `-m eval` is excluded from the default run (see pyproject.toml), so a syntax
-# error in one of those files is invisible until somebody asks for them by
-# name — which is to say, months later. Collecting them costs a second.
-#
-# This step was in the monorepo's hook, pointing at an empty folder, long
-# after the eval modules moved here. A guard belongs where it can see the
-# thing it guards.
-echo "[pre-push] eval suite collects..."
-python3 -m pytest -m eval --collect-only -q || { echo "[pre-push] eval suite collects failed - push aborted."; exit 1; }
-
-echo "[pre-push] pytest..."
-python3 -m pytest -q || { echo "[pre-push] pytest failed - push aborted."; exit 1; }
-
-echo "[pre-push] all green - pushing."
+    echo "[pre-push] job floor: install and import on Python 3.10..."
+    { uv venv --quiet --python 3.10 "$base/floor" \
+        && env -u PYTHONPATH VIRTUAL_ENV="$base/floor" uv pip install --quiet . \
+        && env -u PYTHONPATH "$base/floor/bin/python" -c "import sprezzature_accessibility"; } \
+        || { echo "[pre-push] floor red - push refused."; exit 1; }
+    echo "[pre-push] local CI green."
+done
