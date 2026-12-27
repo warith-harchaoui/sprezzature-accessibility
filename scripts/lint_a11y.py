@@ -7,7 +7,7 @@ Accessibility linter for HTML emitted by (or for) the ``sprezzature``
 skill. "Accessible" here means concretely: can someone using a screen
 reader, a keyboard alone (no mouse), or a browser's reduced-motion
 setting still use the page, and can someone with dyslexia read it
-without losing their line? The twenty-seven rules below each check for
+without losing their line? The forty-four rules below each check for
 one source-level defect that breaks that experience, for example an
 ``<img>`` with no ``alt`` text, which is as invisible to a screen
 reader as if the image were missing from the page entirely.
@@ -18,7 +18,7 @@ which is what a screen reader actually reads from), never runs
 JavaScript. It only reads the HTML text, so it drops straight into a
 code-emit pipeline or a pre-commit hook with no Chromium to install.
 
-The twenty-seven rules cover the violations that account for the bulk of
+The forty-four rules cover the violations that account for the bulk of
 real-world WCAG (Web Content Accessibility Guidelines, the W3C
 standard that defines what "accessible" means for the web) and
 WAI-ARIA (Web Accessibility Initiative, Accessible Rich Internet
@@ -452,7 +452,7 @@ def check_divspan_onclick(root: Element) -> list[Finding]:
 
 
 def check_input_label(root: Element) -> list[Finding]:
-    """Rule ``input-missing-label``: every focusable ``<input>`` needs a label."""
+    """Rule ``input-missing-label``: every focusable ``<input>``, ``<select>`` and ``<textarea>`` needs a label."""
     findings: list[Finding] = []
     # Collect every ``for=...`` so we can answer "is this input referenced?".
     referenced_ids: set[str] = set()
@@ -461,10 +461,13 @@ def check_input_label(root: Element) -> list[Finding]:
             referenced_ids.add(elem.attrs["for"].strip())
 
     for elem in walk(root):
-        if elem.tag != "input":
+        # ``<select>`` and ``<textarea>`` need a name as much as ``<input>``
+        # (Vercel Web Interface Guidelines: "Form controls need ``<label>``
+        # or ``aria-label``"); until 1.9 only ``<input>`` was read.
+        if elem.tag not in ("input", "select", "textarea"):
             continue
         # Hidden / submit / button / image inputs don't need a label.
-        if elem.attrs.get("type", "text").lower() in {
+        if elem.tag == "input" and elem.attrs.get("type", "text").lower() in {
             "hidden", "submit", "button", "reset", "image",
         }:
             continue
@@ -488,7 +491,7 @@ def check_input_label(root: Element) -> list[Finding]:
         findings.append(Finding(
             rule="input-missing-label",
             line=elem.line,
-            message="<input> has no associated <label>, no aria-label and no aria-labelledby.",
+            message=f"<{elem.tag}> has no associated <label>, no aria-label and no aria-labelledby.",
         ))
     return findings
 
@@ -1963,6 +1966,812 @@ def check_media_autoplay(root: Element) -> list[Finding]:
     return findings
 
 
+# ── Vercel Web Interface Guidelines ──────────────────────────────────────
+#
+# The rules below come from the Vercel Web Interface Guidelines
+# (https://github.com/vercel-labs/web-interface-guidelines, snapshot pinned
+# by SHA-256 d246b026…). Only the guidelines a static read of the source can
+# decide are here; each one stays silent where the source leaves a doubt:
+# a rule that fires on correct markup gets switched off and protects nobody.
+# ``references/lint-rules.md`` lists the guidelines left to a browser or a
+# person.
+
+#: Native controls: a keyboard reaches them and activates them unaided.
+_NATIVE_CONTROLS: frozenset[str] = frozenset({
+    "a", "button", "input", "select", "textarea", "summary", "label",
+    "option", "details", "area", "audio", "video",
+})
+
+
+def _document_style_text(root: Element) -> list[tuple[int, str]]:
+    """Every ``<style>`` block of the page, as (line of the tag, CSS text).
+
+    Comments become as many newlines as they held, so an offset in the text
+    still counts the source lines below the tag.
+    """
+    blocks: list[tuple[int, str]] = []
+    for elem in walk(root):
+        if elem.tag == "style":
+            css = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group().count("\n"), elem.text, flags=re.S)
+            blocks.append((elem.line, css))
+    return blocks
+
+
+def _links_a_stylesheet(root: Element) -> bool:
+    """Whether the page loads CSS this linter cannot read."""
+    return any(
+        elem.tag == "link" and "stylesheet" in elem.attrs.get("rel", "").lower().split()
+        for elem in walk(root)
+    )
+
+
+def _all_css(root: Element) -> str:
+    """The page's CSS visible to a static read: ``<style>`` blocks and ``style`` attributes."""
+    parts = [css for _, css in _document_style_text(root)]
+    parts.extend(elem.attrs.get("style", "") for elem in walk(root))
+    return "\n".join(parts)
+
+
+def _class_tokens(root: Element) -> Iterator[tuple[Element, list[str], str]]:
+    """Every class token of the page, as (element, variants, base utility)."""
+    for elem in walk(root):
+        for token in elem.attrs.get("class", "").split():
+            *variants, base = token.split(":")
+            yield elem, variants, base
+
+
+def _first_element(root: Element, tags: tuple[str, ...]) -> Element | None:
+    """The first element of the page whose tag is one of ``tags``."""
+    return next((elem for elem in walk(root) if elem.tag in tags), None)
+
+
+def _is_full_document(root: Element) -> bool:
+    """A whole page, not a fragment: page-level rules ask nothing of a fragment."""
+    return any(elem.tag in ("html", "body") for elem in walk(root))
+
+
+def check_viewport_zoom(root: Element) -> list[Finding]:
+    """Rule ``viewport-zoom-disabled``: the viewport must let a visitor zoom.
+
+    Source: Vercel Web Interface Guidelines, anti-pattern "``user-scalable=no``
+    or ``maximum-scale=1`` disabling zoom"; WCAG 2.2 SC 1.4.4 Resize Text (AA).
+    A ``maximum-scale`` of 2 or more is left alone: it still allows the 200 %
+    that 1.4.4 asks for, which is the threshold axe-core uses too.
+    """
+    findings: list[Finding] = []
+    for elem in walk(root):
+        if elem.tag != "meta" or elem.attrs.get("name", "").strip().lower() != "viewport":
+            continue
+        settings: dict[str, str] = {}
+        for part in re.split(r"[,;]", elem.attrs.get("content", "")):
+            key, _, value = part.partition("=")
+            settings[key.strip().lower()] = value.strip().lower()
+        blocked = settings.get("user-scalable") in {"no", "0"}
+        try:
+            capped = "maximum-scale" in settings and float(settings["maximum-scale"]) < 2.0
+        except ValueError:
+            capped = False
+        if blocked or capped:
+            findings.append(Finding(
+                rule="viewport-zoom-disabled",
+                line=elem.line,
+                message=(
+                    '<meta name="viewport"> stops the visitor from zooming. Remove '
+                    "user-scalable=no and any maximum-scale under 2. WCAG 1.4.4 (level AA)."
+                ),
+            ))
+    return findings
+
+
+#: A Tailwind utility that removes the browser's focus outline.
+_OUTLINE_REMOVED_BASES: frozenset[str] = frozenset({"outline-none", "outline-0"})
+#: Variants under which a utility draws a focus indicator.
+_FOCUS_VARIANTS_RE: re.Pattern[str] = re.compile(r"(?:^|-)focus(?:-visible|-within)?$")
+#: A CSS declaration that removes the outline.
+_CSS_OUTLINE_NONE_RE: re.Pattern[str] = re.compile(r"(?<![-\w])outline\s*:\s*(?:none|0(?:px)?)\s*(?:!important)?\s*(?:;|$)", re.I)
+#: A CSS declaration that draws an indicator in place of the outline.
+_CSS_FOCUS_DRAW_RE: re.Pattern[str] = re.compile(
+    r"(?<![-\w])(?:outline\s*:(?!\s*(?:none|0(?:px)?)\s*(?:[;}!]|$))|outline-(?:style|width|color)\s*:|box-shadow\s*:|border(?:-[a-z]+)?\s*:|background(?:-color)?\s*:|text-decoration\s*:)",
+    re.I,
+)
+
+
+def _css_draws_focus(css: str) -> bool:
+    """Whether some ``:focus`` or ``:focus-visible`` rule of this CSS draws an indicator."""
+    for selector, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+        if ":focus" in selector and _CSS_FOCUS_DRAW_RE.search(body):
+            return True
+    return False
+
+
+def check_focus_outline_removed(root: Element) -> list[Finding]:
+    """Rule ``focus-outline-removed``: no outline removed without a replacement.
+
+    Source: Vercel Web Interface Guidelines, "Never ``outline-none`` /
+    ``outline: none`` without focus replacement"; WCAG 2.2 SC 2.4.7 Focus
+    Visible (AA). Two forms are read.
+
+    * A Tailwind ``outline-none`` or ``outline-0`` on a control a keyboard
+      reaches, with no utility under a ``focus:``, ``focus-visible:`` or
+      ``focus-within:`` variant that draws something else (a ring, a border,
+      a shadow, a background).
+    * A CSS rule that sets ``outline: none`` on a selector a focused control
+      matches, when no ``:focus`` rule of the page draws an indicator. The
+      ``:focus:not(:focus-visible)`` form is correct and left alone.
+
+    A ``:focus`` rule anywhere in the page's ``<style>`` blocks that draws an
+    indicator silences the Tailwind form too: a global replacement is a
+    legitimate design.
+    """
+    findings: list[Finding] = []
+    css_text = "\n".join(css for _, css in _document_style_text(root))
+    page_draws = _css_draws_focus(css_text)
+    if not page_draws:
+        for elem in walk(root):
+            if not (elem.tag in _FOCUSABLE_TAGS or elem.attrs.get("tabindex", "").strip() not in ("", "-1")):
+                continue
+            if not _is_focusable(elem) or elem.attrs.get("type", "").lower() == "hidden":
+                continue
+            tokens = [t.split(":") for t in elem.attrs.get("class", "").split()]
+            removes = any(
+                t[-1] in _OUTLINE_REMOVED_BASES and all(v in ("focus", "focus-visible") or not _FOCUS_VARIANTS_RE.search(v) for v in t[:-1])
+                for t in tokens
+            )
+            if not removes:
+                continue
+            replaced = any(
+                t[-1] not in _OUTLINE_REMOVED_BASES and any(_FOCUS_VARIANTS_RE.search(v) for v in t[:-1])
+                for t in tokens
+            )
+            if not replaced:
+                findings.append(Finding(
+                    rule="focus-outline-removed",
+                    line=elem.line,
+                    message=(
+                        f"<{elem.tag}> removes its focus outline and draws nothing in its "
+                        "place: a keyboard user cannot see where they are. Add "
+                        "focus-visible:ring-2 (or another focus-visible: indicator). "
+                        "WCAG 2.4.7 (level AA)."
+                    ),
+                ))
+        for line, css in _document_style_text(root):
+            for match in re.finditer(r"([^{}]+)\{([^{}]*)\}", css):
+                selector, body = match.group(1).strip(), match.group(2)
+                if not _CSS_OUTLINE_NONE_RE.search(body):
+                    continue
+                if ":not(:focus-visible)" in selector.replace(" ", ""):
+                    continue
+                if _CSS_FOCUS_DRAW_RE.search(body) and ":focus" in selector:
+                    continue
+                # Only a selector that matches a focused control: a :focus
+                # selector, or a bare element / universal selector for one.
+                bare = re.fullmatch(r"(?:\s*(?:\*|a|button|input|select|textarea|summary|\[tabindex[^\]]*\])\s*,?)+", selector)
+                if ":focus" not in selector and not bare:
+                    continue
+                findings.append(Finding(
+                    rule="focus-outline-removed",
+                    line=line + css[: match.start(2)].count("\n"),
+                    message=(
+                        f"CSS `{selector[:60]}` sets outline: none and no :focus rule of "
+                        "the page draws an indicator. Keep the outline, or add a "
+                        ":focus-visible rule with an outline or a box-shadow. "
+                        "WCAG 2.4.7 (level AA)."
+                    ),
+                ))
+    return findings
+
+
+_PASTE_BLOCK_RE: re.Pattern[str] = re.compile(r"preventDefault|return\s+false", re.I)
+
+
+def check_paste_blocked(root: Element) -> list[Finding]:
+    """Rule ``input-paste-blocked``: a field must accept paste.
+
+    Source: Vercel Web Interface Guidelines, "Never block paste (``onPaste`` +
+    ``preventDefault``)"; WCAG 2.2 SC 3.3.8 Accessible Authentication
+    (Minimum) (AA), whose understanding document names paste-blocking as a
+    failure: a password manager and a person who cannot memorise a code both
+    rely on it. Only an inline ``onpaste`` handler is read; a listener added
+    from a script is out of a static read's reach.
+    """
+    findings: list[Finding] = []
+    for elem in walk(root):
+        handler = elem.attrs.get("onpaste", "")
+        if handler and _PASTE_BLOCK_RE.search(handler):
+            findings.append(Finding(
+                rule="input-paste-blocked",
+                line=elem.line,
+                message=(
+                    f"<{elem.tag} onpaste> cancels paste: a password manager and a visitor "
+                    "who copies a code are both locked out. Remove the handler. "
+                    "WCAG 3.3.8 (level AA)."
+                ),
+            ))
+    return findings
+
+
+#: A field's ``name`` or ``id`` that asks for a fact about the visitor, mapped
+#: to the ``autocomplete`` token that names it (WCAG 1.3.5, HTML spec §4.10.18.7).
+_PERSONAL_FIELDS: dict[str, str] = {
+    "email": "email", "e-mail": "email", "mail": "email", "courriel": "email",
+    "tel": "tel", "phone": "tel", "telephone": "tel", "mobile": "tel",
+    "name": "name", "fullname": "name", "full-name": "name", "nom-complet": "name",
+    "firstname": "given-name", "first-name": "given-name", "given-name": "given-name",
+    "prenom": "given-name", "lastname": "family-name", "last-name": "family-name",
+    "family-name": "family-name", "surname": "family-name",
+    "username": "username", "login": "username",
+    "address": "street-address", "street-address": "street-address", "adresse": "street-address",
+    "city": "address-level2", "ville": "address-level2",
+    "zip": "postal-code", "zipcode": "postal-code", "postcode": "postal-code",
+    "postal-code": "postal-code", "code-postal": "postal-code",
+    "country": "country-name", "pays": "country-name",
+    "organization": "organization", "company": "organization", "societe": "organization",
+}
+_PERSONAL_TYPES: dict[str, str] = {
+    "email": "email", "tel": "tel", "password": "current-password",
+}
+
+
+def _field_key(elem: Element) -> str:
+    """The field's ``name`` (else ``id``), folded to compare with :data:`_PERSONAL_FIELDS`."""
+    raw = elem.attrs.get("name", "") or elem.attrs.get("id", "")
+    folded = raw.strip().lower().replace("_", "-").replace("é", "e")
+    return folded
+
+
+def check_input_autocomplete(root: Element) -> list[Finding]:
+    """Rule ``input-missing-autocomplete``: a field about the visitor names its purpose.
+
+    Source: Vercel Web Interface Guidelines, "Inputs need ``autocomplete`` and
+    meaningful ``name``"; WCAG 2.2 SC 1.3.5 Identify Input Purpose (AA). The
+    rule fires only where the purpose is certain: an ``email``, ``tel`` or
+    ``password`` field, or a ``name`` / ``id`` from a closed list (email,
+    phone, given name, postal code…). A search box, a comment field or a
+    field with any ``autocomplete`` value, ``off`` included, is left alone.
+    """
+    findings: list[Finding] = []
+    for elem in walk(root):
+        if elem.tag != "input" or "autocomplete" in elem.attrs:
+            continue
+        if "readonly" in elem.attrs or "disabled" in elem.attrs:
+            continue
+        kind = elem.attrs.get("type", "text").strip().lower() or "text"
+        token = _PERSONAL_TYPES.get(kind)
+        if token is None and kind == "text":
+            token = _PERSONAL_FIELDS.get(_field_key(elem))
+        if token is None:
+            continue
+        findings.append(Finding(
+            rule="input-missing-autocomplete",
+            line=elem.line,
+            message=(
+                f'<input type="{kind}"> asks for a fact about the visitor without naming it: '
+                f'add autocomplete="{token}" so the browser fills it and assistive '
+                "technology knows its purpose. WCAG 1.3.5 (level AA)."
+            ),
+        ))
+    return findings
+
+
+#: The input type a field's purpose calls for.
+_TYPE_FOR_PURPOSE: dict[str, str] = {
+    "email": "email", "e-mail": "email", "courriel": "email",
+    "tel": "tel", "phone": "tel", "telephone": "tel", "mobile": "tel",
+    "tel-national": "tel", "url": "url", "website": "url", "site-web": "url",
+}
+
+
+def check_input_type_generic(root: Element) -> list[Finding]:
+    """Rule ``input-type-generic``: an e-mail, phone or URL field uses its own type.
+
+    Source: Vercel Web Interface Guidelines, "Use correct ``type``
+    (``email``, ``tel``, ``url``, ``number``) and ``inputmode``". The type
+    brings up the matching on-screen keyboard and the browser's own check;
+    for a visitor typing with one finger or a switch, the ``@`` key on the
+    first screen is the difference. Fires on ``type="text"`` (or no type)
+    when the ``autocomplete`` token, the ``name`` or the ``id`` says e-mail,
+    telephone or URL with no ``inputmode`` saying the same.
+    """
+    findings: list[Finding] = []
+    for elem in walk(root):
+        if elem.tag != "input":
+            continue
+        kind = elem.attrs.get("type", "text").strip().lower() or "text"
+        if kind != "text":
+            continue
+        tokens = elem.attrs.get("autocomplete", "").strip().lower().split()
+        wanted = _TYPE_FOR_PURPOSE.get(tokens[-1]) if tokens else None
+        if wanted is None:
+            wanted = _TYPE_FOR_PURPOSE.get(_field_key(elem))
+        if wanted is None:
+            continue
+        if elem.attrs.get("inputmode", "").strip().lower() == wanted:
+            continue
+        findings.append(Finding(
+            rule="input-type-generic",
+            line=elem.line,
+            message=(
+                f'<input type="text"> collects a {wanted} value: use type="{wanted}" for '
+                "the matching on-screen keyboard and the browser's own check."
+            ),
+        ))
+    return findings
+
+
+def _svg_is_named(svg: Element) -> bool:
+    """An ``<svg>`` that carries its own name."""
+    if svg.attrs.get("aria-label", "").strip() or svg.attrs.get("aria-labelledby", "").strip():
+        return True
+    return any(d.tag == "title" and d.text.strip() for d in walk(svg))
+
+
+def check_icon_control_unnamed(root: Element) -> list[Finding]:
+    """Rule ``icon-control-unnamed``: an icon-only button or link needs a name.
+
+    Source: Vercel Web Interface Guidelines, "Icon-only buttons need
+    ``aria-label``"; WCAG 2.2 SC 4.1.2 Name, Role, Value (A) and, for a link,
+    2.4.4 Link Purpose (A). ``button-empty`` and ``a-empty`` accept any
+    control that holds an ``<svg>`` or an ``<img>``; this rule looks inside.
+    It fires when the control has no text, no ``aria-label`` or
+    ``aria-labelledby``, no ``title``, every ``<img>`` in it has ``alt=""``
+    and no ``<svg>`` in it has a ``<title>`` or a label. An ``<img>`` with no
+    ``alt`` at all is left to ``img-missing-alt``.
+    """
+    findings: list[Finding] = []
+    for elem in walk(root):
+        if elem.tag not in ("button", "a") or (elem.tag == "a" and "href" not in elem.attrs):
+            continue
+        if accessible_name(elem):
+            continue
+        imgs = [d for d in walk(elem) if d.tag == "img"]
+        svgs = [d for d in walk(elem) if d.tag == "svg"]
+        if not imgs and not svgs:
+            continue  # button-empty / a-empty report it
+        if any("alt" not in i.attrs or i.attrs["alt"].strip() for i in imgs):
+            continue
+        if any(_svg_is_named(s) for s in svgs):
+            continue
+        findings.append(Finding(
+            rule="icon-control-unnamed",
+            line=elem.line,
+            message=(
+                f"<{elem.tag}> shows only an icon and has no name: a screen reader says "
+                f'"{"button" if elem.tag == "button" else "link"}" and nothing else. '
+                'Add aria-label="…" naming the action. WCAG 4.1.2 (level A).'
+            ),
+        ))
+    return findings
+
+
+_KEY_HANDLERS: tuple[str, ...] = ("onkeydown", "onkeyup", "onkeypress")
+
+
+def check_onclick_keyboard(root: Element) -> list[Finding]:
+    """Rule ``onclick-missing-keyboard``: a click handler needs a keyboard twin.
+
+    Source: Vercel Web Interface Guidelines, "Interactive elements need
+    keyboard handlers (``onKeyDown``/``onKeyUp``)"; WCAG 2.2 SC 2.1.1
+    Keyboard (A). A native control (``button``, ``a``, ``input``…) turns
+    Enter or Space into a click by itself and is exempt. A ``<div>`` or a
+    ``<span>`` without ``role`` and ``tabindex`` is ``div-onclick``'s case.
+    What is left: a ``role="button"`` element with ``tabindex`` but no key
+    handler; any other element (``li``, ``td``, ``img``…) with an inline
+    ``onclick``. A container holding a native control is delegating the
+    click to it and is left alone, as are ``<html>`` and ``<body>``.
+    """
+    findings: list[Finding] = []
+    for elem in walk(root):
+        if "onclick" not in elem.attrs or elem.tag in _NATIVE_CONTROLS or elem.tag in ("html", "body"):
+            continue
+        if any(handler in elem.attrs for handler in _KEY_HANDLERS):
+            continue
+        if elem.tag in ("div", "span") and not (
+            elem.attrs.get("role", "") == "button" and "tabindex" in elem.attrs
+        ):
+            continue  # div-onclick
+        if any(d.tag in _NATIVE_CONTROLS for d in walk(elem)):
+            continue  # event delegation to a real control
+        if any(a.tag in ("a", "button") for a in _ancestors(elem)):
+            continue
+        findings.append(Finding(
+            rule="onclick-missing-keyboard",
+            line=elem.line,
+            message=(
+                f"<{elem.tag} onclick> answers the mouse only: Enter and Space do nothing. "
+                "Use a <button>, or add tabindex=\"0\", a role and an onkeydown handler. "
+                "WCAG 2.1.1 (level A)."
+            ),
+        ))
+    return findings
+
+
+def check_label_target(root: Element) -> list[Finding]:
+    """Rule ``label-for-missing-target``: ``<label for>`` points at a real field.
+
+    Source: Vercel Web Interface Guidelines, "Labels clickable (``htmlFor`` or
+    wrapping control)"; WCAG 2.2 SC 1.3.1 Info and Relationships (A). A
+    ``for`` naming an id the page does not hold labels nothing: the field
+    stays unnamed and a click on the words does nothing. Only a whole page is
+    read, since a fragment's fields often live in another file.
+    """
+    findings: list[Finding] = []
+    if not _is_full_document(root):
+        return findings
+    ids = {elem.attrs["id"].strip() for elem in walk(root) if elem.attrs.get("id", "").strip()}
+    for elem in walk(root):
+        target = elem.attrs.get("for", "").strip() if elem.tag == "label" else ""
+        if target and target not in ids:
+            findings.append(Finding(
+                rule="label-for-missing-target",
+                line=elem.line,
+                message=(
+                    f'<label for="{target}"> names no element of the page: it labels nothing. '
+                    "Give the field that id, or wrap the field in the label. WCAG 1.3.1 (level A)."
+                ),
+            ))
+    return findings
+
+
+_NAVIGATES_RE: re.Pattern[str] = re.compile(
+    r"\blocation(?:\.href)?\s*=(?!=)|\blocation\.(?:assign|replace)\s*\(|\bwindow\.open\s*\("
+)
+
+
+def check_button_navigates(root: Element) -> list[Finding]:
+    """Rule ``button-navigates``: a control that changes page is a link.
+
+    Source: Vercel Web Interface Guidelines, anti-pattern "Inline ``onClick``
+    navigation without ``<a>``" and "Links use ``<a>``/``<Link>`` (Cmd/Ctrl+click,
+    middle-click support)". A ``<button onclick="location.href=…">`` is
+    announced as a button, opens in no new tab and shows no address. Only an
+    inline handler that assigns ``location`` or calls ``window.open`` is read.
+    """
+    findings: list[Finding] = []
+    for elem in walk(root):
+        if elem.tag == "a":
+            continue
+        if _NAVIGATES_RE.search(elem.attrs.get("onclick", "")):
+            findings.append(Finding(
+                rule="button-navigates",
+                line=elem.line,
+                message=(
+                    f"<{elem.tag} onclick> changes page: use <a href> instead, so that "
+                    "Ctrl/Cmd-click, middle-click and the address preview work and a "
+                    'screen reader announces "link".'
+                ),
+            ))
+    return findings
+
+
+#: Languages written right to left (primary subtag).
+_RTL_LANGS: frozenset[str] = frozenset({
+    "ar", "arc", "ckb", "dv", "fa", "he", "iw", "ks", "ku", "ps", "sd", "syr", "ug", "ur", "yi",
+})
+
+
+def check_rtl_dir(root: Element) -> list[Finding]:
+    """Rule ``lang-rtl-missing-dir``: right-to-left text declares its direction.
+
+    Source: Vercel Web Interface Guidelines, "Locale & i18n"; WCAG 2.2 SC
+    1.3.2 Meaningful Sequence (A) and W3C technique H56 (``dir`` for inline
+    text direction). ``lang="ar"`` changes the voice of a screen reader, not
+    the direction of the line: without ``dir="rtl"`` on the element or an
+    ancestor, punctuation and numbers land on the wrong side.
+    """
+    findings: list[Finding] = []
+    for elem in walk(root):
+        primary = elem.attrs.get("lang", "").strip().lower().split("-")[0]
+        if primary not in _RTL_LANGS:
+            continue
+        if "dir" in elem.attrs or any("dir" in a.attrs for a in _ancestors(elem)) or elem.tag == "bdi":
+            continue
+        findings.append(Finding(
+            rule="lang-rtl-missing-dir",
+            line=elem.line,
+            message=(
+                f'<{elem.tag} lang="{elem.attrs["lang"].strip()}"> is a right-to-left '
+                'language with no dir: add dir="rtl" (or dir="auto"). WCAG 1.3.2 (level A).'
+            ),
+        ))
+    return findings
+
+
+def check_bypass(root: Element) -> list[Finding]:
+    """Rule ``page-missing-bypass``: a page with navigation offers a way past it.
+
+    Source: Vercel Web Interface Guidelines, "include skip link for main
+    content"; WCAG 2.2 SC 2.4.1 Bypass Blocks (A). WCAG accepts a ``<main>``
+    landmark as the bypass (technique ARIA11), so the rule fires only when the
+    page has a ``<nav>`` or ``<header>``, no ``<main>`` or ``role="main"``,
+    and no in-page link before its first ``<nav>``.
+    """
+    if not _is_full_document(root):
+        return []
+    elems = list(walk(root))
+    if any(e.tag == "main" or e.attrs.get("role", "") == "main" for e in elems):
+        return []
+    first_nav = next((i for i, e in enumerate(elems) if e.tag in ("nav", "header")), None)
+    if first_nav is None:
+        return []
+    if any(
+        e.tag == "a" and e.attrs.get("href", "").startswith("#") and len(e.attrs["href"]) > 1
+        for e in elems[:first_nav + 1] + [d for d in walk(elems[first_nav])]
+    ):
+        return []
+    return [Finding(
+        rule="page-missing-bypass",
+        line=elems[first_nav].line,
+        message=(
+            "The page has navigation but no <main> landmark and no skip link: a keyboard "
+            "user tabs through every link on every page. Wrap the content in <main>, "
+            'or add <a href="#main">Skip to content</a> first. WCAG 2.4.1 (level A).'
+        ),
+    )]
+
+
+_PAUSE_WORDS_RE: re.Pattern[str] = re.compile(r"pause|stop|arr[eê]t|play|lecture|lire", re.I)
+
+
+def check_video_loop_pause(root: Element) -> list[Finding]:
+    """Rule ``video-autoplay-loop-no-pause``: endless motion needs a pause.
+
+    Source: Vercel Web Interface Guidelines, "Autoplay motion >5 seconds
+    alongside other content needs pause, stop, or hide controls"; WCAG 2.2
+    SC 2.2.2 Pause, Stop, Hide (A). A ``<video autoplay loop>`` without
+    ``controls`` moves for ever. The rule stays silent when the page holds a
+    control whose name says pause, stop or play, or one whose
+    ``aria-controls`` names the video: a scripted pause button is a valid
+    answer that the source shows.
+    """
+    findings: list[Finding] = []
+    elems = list(walk(root))
+    for elem in elems:
+        if elem.tag != "video" or "controls" in elem.attrs:
+            continue
+        if "autoplay" not in elem.attrs or "loop" not in elem.attrs:
+            continue
+        vid = elem.attrs.get("id", "").strip()
+        has_pause = any(
+            (c.tag == "button" or c.attrs.get("role", "") == "button"
+             or (c.tag == "input" and c.attrs.get("type", "") in ("button", "checkbox")))
+            and (
+                _PAUSE_WORDS_RE.search(accessible_name(c) + " " + c.attrs.get("value", ""))
+                or (vid and vid in c.attrs.get("aria-controls", "").split())
+            )
+            for c in elems
+        )
+        if has_pause:
+            continue
+        findings.append(Finding(
+            rule="video-autoplay-loop-no-pause",
+            line=elem.line,
+            message=(
+                "<video autoplay loop> has no controls and the page shows no pause button: "
+                "the motion never stops for a reader it distracts. Add controls, or a "
+                "button with aria-controls naming the video. WCAG 2.2.2 (level A)."
+            ),
+        ))
+    return findings
+
+
+_CSS_ANIMATION_RE: re.Pattern[str] = re.compile(
+    r"(?<![-\w])animation(?:-name)?\s*:\s*(?!\s*(?:none|initial|unset|inherit)\s*(?:[;}!]|$))[^;}]+", re.I
+)
+
+
+def check_css_motion_guard(root: Element) -> list[Finding]:
+    """Rule ``css-motion-no-reduce-guard``: a CSS animation honours reduced motion.
+
+    Source: Vercel Web Interface Guidelines, "Honor ``prefers-reduced-motion``
+    (provide reduced variant or disable)"; WCAG 2.2 SC 2.3.3 Animation from
+    Interactions (AAA). ``motion-no-reduce-guard`` reads Tailwind classes
+    only; this rule reads the ``animation`` declarations of the page's
+    ``<style>`` blocks and ``style`` attributes. It fires once per page,
+    only when the words ``prefers-reduced-motion`` appear nowhere in it
+    (CSS, a ``media`` attribute or a script) and no linked stylesheet hides
+    the guard.
+    """
+    if _links_a_stylesheet(root):
+        return []
+    for elem in walk(root):
+        if "prefers-reduced-motion" in elem.text or "prefers-reduced-motion" in elem.attrs.get("media", ""):
+            return []
+    for line, css in _document_style_text(root):
+        match = _CSS_ANIMATION_RE.search(css)
+        if match:
+            return [Finding(
+                rule="css-motion-no-reduce-guard",
+                line=line + css[: match.start()].count("\n"),
+                message=(
+                    "A CSS animation runs and nothing in the page reads prefers-reduced-motion. "
+                    "Add @media (prefers-reduced-motion: reduce) { … animation: none; }. "
+                    "WCAG 2.3.3 (level AAA)."
+                ),
+            )]
+    for elem in walk(root):
+        if _CSS_ANIMATION_RE.search(elem.attrs.get("style", "")):
+            return [Finding(
+                rule="css-motion-no-reduce-guard",
+                line=elem.line,
+                message=(
+                    f"<{elem.tag} style> animates and nothing in the page reads "
+                    "prefers-reduced-motion. Add @media (prefers-reduced-motion: reduce) "
+                    "{ … animation: none; }. WCAG 2.3.3 (level AAA)."
+                ),
+            )]
+    return []
+
+
+_COLOR_SCHEME_DECL_RE: re.Pattern[str] = re.compile(r"(?<![-\w])color-scheme\s*:", re.I)
+_DARK_QUERY_RE: re.Pattern[str] = re.compile(r"prefers-color-scheme\s*:\s*dark", re.I)
+
+
+def check_color_scheme(root: Element) -> list[Finding]:
+    """Rule ``dark-mode-missing-color-scheme``: a dark theme tells the browser.
+
+    Source: Vercel Web Interface Guidelines, "``color-scheme: dark`` on
+    ``<html>`` for dark themes (fixes scrollbar, inputs)". Without it, the
+    browser keeps light scrollbars, form fields and date pickers on a dark
+    page: a white field with light text, a contrast failure (WCAG 1.4.3) the
+    page itself never wrote. The page counts as themed when its CSS holds a
+    ``prefers-color-scheme: dark`` query or its classes a ``dark:`` variant.
+    The rule is silent when a ``<meta name="color-scheme">``, a
+    ``color-scheme`` declaration or a script that sets ``colorScheme`` is
+    present, or when a linked stylesheet hides what the page declares.
+    """
+    if not _is_full_document(root) or _links_a_stylesheet(root):
+        return []
+    css = _all_css(root)
+    themed = bool(_DARK_QUERY_RE.search(css)) or any("dark" in v for _, v, _ in _class_tokens(root))
+    if not themed:
+        return []
+    if _COLOR_SCHEME_DECL_RE.search(css):
+        return []
+    for elem in walk(root):
+        if elem.tag == "meta" and elem.attrs.get("name", "").strip().lower() == "color-scheme":
+            return []
+        if elem.tag == "script" and ("colorScheme" in elem.text or "color-scheme" in elem.text):
+            return []
+    anchor = _first_element(root, ("html", "head", "body"))
+    return [Finding(
+        rule="dark-mode-missing-color-scheme",
+        line=anchor.line if anchor else 1,
+        message=(
+            "The page has a dark theme but never declares color-scheme: scrollbars and "
+            'form fields stay light. Add <meta name="color-scheme" content="light dark">.'
+        ),
+    )]
+
+
+def _is_stuck_bar(elem: Element) -> bool:
+    """A header or navigation bar pinned to the top with Tailwind utilities."""
+    if elem.tag not in ("header", "nav") and elem.attrs.get("role", "") not in ("banner", "navigation"):
+        return False
+    bases = {t.split(":")[-1] for t in elem.attrs.get("class", "").split()}
+    return bool(bases & {"sticky", "fixed"}) and "top-0" in bases
+
+
+def check_sticky_scroll_padding(root: Element) -> list[Finding]:
+    """Rule ``sticky-header-no-scroll-padding``: a pinned header leaves room.
+
+    Source: Vercel Web Interface Guidelines, "Sticky headers/footers/overlays
+    must not cover the focused element" and "``scroll-margin-top`` on heading
+    anchors"; WCAG 2.2 SC 2.4.11 Focus Not Obscured (Minimum) (AA). A
+    ``<header class="sticky top-0">`` hides whatever the browser scrolls to
+    under it, a focused link as much as an anchored heading. The rule fires
+    when no ``scroll-pt-*`` / ``scroll-mt-*`` utility and no
+    ``scroll-padding`` / ``scroll-margin`` declaration is in the page with
+    no linked stylesheet to hide one.
+    """
+    if _links_a_stylesheet(root):
+        return []
+    bar = next((e for e in walk(root) if _is_stuck_bar(e)), None)
+    if bar is None:
+        return []
+    if re.search(r"(?<![-\w])scroll-(?:padding|margin)", _all_css(root), re.I):
+        return []
+    if any(re.match(r"-?scroll-[mp][tbyxlr]?-", base) for _, _, base in _class_tokens(root)):
+        return []
+    return [Finding(
+        rule="sticky-header-no-scroll-padding",
+        line=bar.line,
+        message=(
+            f"<{bar.tag}> is pinned to the top and the page sets no scroll padding: an "
+            "anchored heading or a focused link lands under it. Add scroll-pt-20 (or "
+            "the header's height) on <html>. WCAG 2.4.11 (level AA)."
+        ),
+    )]
+
+
+_CODE_TAGS: tuple[str, ...] = ("code", "kbd", "samp", "pre")
+
+
+def _keeps_its_words(elem: Element) -> bool:
+    """Whether ``elem`` or an ancestor opts out of machine translation."""
+    for node in (elem, *_ancestors(elem)):
+        if node.attrs.get("translate", "").strip().lower() == "no":
+            return True
+        if "notranslate" in node.attrs.get("class", "").split():
+            return True
+    return False
+
+
+def check_code_translate(root: Element) -> list[Finding]:
+    """Rule ``code-missing-translate-no``: code keeps its spelling under translation.
+
+    Source: Vercel Web Interface Guidelines, "Brand names, code tokens,
+    identifiers: wrap with ``translate="no"`` to prevent garbled
+    auto-translation". A visitor who reads the page through the browser's
+    translation gets ``pip installer`` for ``pip install``: a command that
+    no longer runs. Reported on the outermost ``code``, ``kbd``,
+    ``samp`` or ``pre``, once per element, unless it or an ancestor has
+    ``translate="no"`` or the ``notranslate`` class.
+    """
+    findings: list[Finding] = []
+    for elem in walk(root):
+        if elem.tag not in _CODE_TAGS or not accessible_name(elem):
+            continue
+        if any(a.tag in _CODE_TAGS for a in _ancestors(elem)):
+            continue
+        if _keeps_its_words(elem):
+            continue
+        findings.append(Finding(
+            rule="code-missing-translate-no",
+            line=elem.line,
+            message=(
+                f'<{elem.tag}> holds code that browser translation would rewrite: add '
+                'translate="no".'
+            ),
+        ))
+    return findings
+
+
+_SIZE_CLASS_RE: re.Pattern[str] = re.compile(r"-?(?:aspect|size)-")
+
+
+def check_img_dimensions(root: Element) -> list[Finding]:
+    """Rule ``img-missing-dimensions``: an image reserves its box before it loads.
+
+    Source: Vercel Web Interface Guidelines, "``<img>`` needs explicit
+    ``width`` and ``height`` (prevents CLS)". An image that arrives without
+    reserved space pushes the text down while the visitor reads it; a reader
+    magnifying the page, or a dyslexic reader holding the line with a finger
+    or a pointer, loses the place. Silent when the ``<img>`` has both
+    attributes, an ``aspect-*`` or ``size-*`` utility, both an ``h-*`` and a
+    ``w-*`` utility, or an ``aspect-ratio`` (or both ``width`` and
+    ``height``) in its ``style``. An ``<img>`` with no ``src`` is left alone
+    too: a script fills it with an image of a size the source does not know.
+    """
+    findings: list[Finding] = []
+    for elem in walk(root):
+        if elem.tag != "img" or "hidden" in elem.attrs:
+            continue
+        if not (elem.attrs.get("src", "").strip() or elem.attrs.get("srcset", "").strip()):
+            continue  # a script fills it (a lightbox): its size is not known here
+        if "width" in elem.attrs and "height" in elem.attrs:
+            continue
+        bases = [t.split(":")[-1] for t in elem.attrs.get("class", "").split()]
+        if any(_SIZE_CLASS_RE.match(b) for b in bases):
+            continue
+        if any(b.startswith("h-") for b in bases) and any(b.startswith("w-") for b in bases):
+            continue
+        style = elem.attrs.get("style", "").lower()
+        if "aspect-ratio" in style or (
+            re.search(r"(?<![-\w])width\s*:", style) and re.search(r"(?<![-\w])height\s*:", style)
+        ):
+            continue
+        findings.append(Finding(
+            rule="img-missing-dimensions",
+            line=elem.line,
+            message=(
+                "<img> has no width and height: the text jumps when it loads. Add the "
+                "image's intrinsic width and height attributes (CSS height: auto keeps "
+                "it responsive)."
+            ),
+        ))
+    return findings
+
+
 ALL_RULES: dict[str, Callable[..., Any]] = {
     "html-missing-lang": check_html_lang,
     "img-missing-alt": check_img,
@@ -1995,6 +2804,24 @@ ALL_RULES: dict[str, Callable[..., Any]] = {
     "body-text-leading-tight": check_reading_leading,
     "body-text-line-too-long": check_reading_line_length,
     "text-underline-not-link": check_reading_underline,
+    # Vercel Web Interface Guidelines: the guidelines a static read decides.
+    "viewport-zoom-disabled": check_viewport_zoom,
+    "focus-outline-removed": check_focus_outline_removed,
+    "input-paste-blocked": check_paste_blocked,
+    "input-missing-autocomplete": check_input_autocomplete,
+    "input-type-generic": check_input_type_generic,
+    "icon-control-unnamed": check_icon_control_unnamed,
+    "onclick-missing-keyboard": check_onclick_keyboard,
+    "label-for-missing-target": check_label_target,
+    "button-navigates": check_button_navigates,
+    "lang-rtl-missing-dir": check_rtl_dir,
+    "page-missing-bypass": check_bypass,
+    "video-autoplay-loop-no-pause": check_video_loop_pause,
+    "css-motion-no-reduce-guard": check_css_motion_guard,
+    "dark-mode-missing-color-scheme": check_color_scheme,
+    "sticky-header-no-scroll-padding": check_sticky_scroll_padding,
+    "code-missing-translate-no": check_code_translate,
+    "img-missing-dimensions": check_img_dimensions,
 }
 
 #: Severity per rule, for the rules that are warnings; every other rule is an
@@ -2016,6 +2843,18 @@ WARNING_RULES: frozenset[str] = frozenset({
     "body-text-leading-tight",
     "body-text-line-too-long",
     "text-underline-not-link",
+    # Vercel Web Interface Guidelines: heuristics, layout comfort and
+    # translation, never a lock-out.
+    "input-missing-autocomplete",
+    "input-type-generic",
+    "button-navigates",
+    "lang-rtl-missing-dir",
+    "page-missing-bypass",
+    "css-motion-no-reduce-guard",
+    "dark-mode-missing-color-scheme",
+    "sticky-header-no-scroll-padding",
+    "code-missing-translate-no",
+    "img-missing-dimensions",
 })
 
 
@@ -2530,7 +3369,7 @@ def _build_cli() -> Any:
     @sprezzature_command(
         name="sprezzature-accessibility-lint",
         help="W3C/WAI accessibility linter for HTML emitted by the sprezzature skill. "
-        "27 rules, exit 1 on any finding. Pre-commit gate — pair with axe-core "
+        "44 rules, exit 1 on any finding. Pre-commit gate — pair with axe-core "
         "or Pa11y for runtime DOM audits.",
         # ``\b`` keeps the examples one per line: click rewraps an epilog into a
         # single paragraph otherwise.

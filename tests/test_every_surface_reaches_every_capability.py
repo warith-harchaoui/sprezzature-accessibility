@@ -29,7 +29,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sprezzature_accessibility.api import ReadingRequest, app  # noqa: E402
 
 client = TestClient(app)
-PAGE = '<html><body><img src="a.png" role="presentation" alt=""><img src="b.png"></body></html>'
+PAGE = '<html><body><img src="a.png" role="presentation" alt="" width="1" height="1"><img src="b.png" width="1" height="1"></body></html>'
 
 
 def test_the_library_exports_the_string_entry_points() -> None:

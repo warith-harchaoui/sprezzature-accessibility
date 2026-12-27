@@ -1,4 +1,4 @@
-# The twenty-seven rules — standards mapping and known limits
+# The forty-four rules — standards mapping and known limits
 
 Each rule below maps to a specific Web Content Accessibility Guidelines
 (WCAG, the W3C standard that defines what "accessible" means for the
@@ -28,7 +28,7 @@ document; for run commands and output shapes, see `EXAMPLES.md`. Six of the rule
 | `a-empty` | Every link needs an accessible name | `<a>` whose only content resolves to empty text (checked via `accessible_name()`, which aggregates `aria-label`, `title`, all descendant text and `aria-labelledby` — not just direct text, so `<a><span>Label</span></a>` is read correctly; a character reference such as `&times;` is text). |
 | `button-empty` | Every button needs an accessible name | Same check as `a-empty`, applied to `<button>`, with an icon-only exception when an `<svg>` or `<img>` descendant exists. |
 | `div-onclick` | A non-interactive element with a click handler needs `role="button"` and `tabindex` to be keyboard-reachable | `<div>` / `<span>` with `onclick` but neither attribute. |
-| `input-missing-label` | Every form control needs a programmatically associated label | `<input>` not wrapped in a `<label>`, not referenced by `<label for=...>`, and with neither `aria-label` nor `aria-labelledby`. Hidden, submit, button, reset, and image inputs are exempt. |
+| `input-missing-label` | Every form control needs a programmatically associated label | `<input>`, `<select>` or `<textarea>` not wrapped in a `<label>`, not referenced by `<label for=...>`, and with neither `aria-label` nor `aria-labelledby`. Hidden, submit, button, reset, and image inputs are exempt. |
 | `dialog-missing-close` | A modal needs a way to dismiss it without a mouse | `<dialog>` with no `<button>` whose `value` is `cancel`/`close`, no `<button autofocus>`, and no button whose accessible name matches a small hardcoded set: "close", "cancel" (English), "fermer", "annuler" (French), "schließen" (German). **Known limit:** any other language's close/cancel wording is not recognized and will false-positive; add to the set in `check_dialog_close` (`lint_a11y.py`) as new cases come up. |
 | `tabindex-positive` | A positive `tabindex` overrides natural DOM order, which usually surprises keyboard and screen-reader users | Any `tabindex` ≥ 1. `tabindex="0"` and `tabindex="-1"` are fine and not flagged. |
 | `aria-hidden-interactive` | `aria-hidden="true"` removes an element from the accessibility tree entirely | A `button` / `a` / `input` / `select` / `textarea` with `aria-hidden="true"` that a keyboard can still reach, so the Tab key lands on a control that announces nothing. Not flagged when the element is out of the tab order: `tabindex="-1"`, `disabled`, `inert`, or an `<a>` without `href`. That pairing is the correct way to hide the second copy of a duplicated link. |
@@ -141,7 +141,44 @@ spacing 0.16em, 2em after paragraphs), then `max-width: 70ch`,
 text (`td` is left out of the measure: a cell's width belongs to its table).
 `--spacing-only` prints the first block alone, as 1.5 did.
 
-## What these twenty-seven rules do not cover
+## Rules from the Vercel Web Interface Guidelines
+
+Source: the [Vercel Web Interface Guidelines](https://github.com/vercel-labs/web-interface-guidelines),
+snapshot pinned by SHA-256 `d246b026…`. The guidelines were written for a
+reviewer, not as checks, so only the ones a read of the source decides are
+here; each stays silent where the source leaves a doubt. A linked stylesheet
+hides from the page-level rules (`css-motion-no-reduce-guard`,
+`dark-mode-missing-color-scheme`, `sticky-header-no-scroll-padding`) the
+declaration they look for, so they say nothing on a page that links one.
+
+| Rule | WCAG SC | What it catches | Left alone |
+|---|---|---|---|
+| `viewport-zoom-disabled` | 1.4.4 Resize Text (AA) | `<meta name="viewport">` with `user-scalable=no` / `0` or `maximum-scale` under 2. | `maximum-scale` of 2 or more, the axe-core threshold. |
+| `focus-outline-removed` | 2.4.7 Focus Visible (AA) | `outline-none` / `outline-0` on a control a keyboard reaches with no `focus:`, `focus-visible:` or `focus-within:` utility drawing something else; a CSS `outline: none` on a `:focus` selector or on a bare control selector. | `:focus:not(:focus-visible)`; any `:focus` rule of the page that draws an outline, a shadow, a border or a background; an element no keyboard reaches. |
+| `input-paste-blocked` | 3.3.8 Accessible Authentication (Minimum) (AA) | An inline `onpaste` holding `preventDefault` or `return false`. | A handler that only observes; a listener added from a script is out of reach. |
+| `input-missing-autocomplete` | 1.3.5 Identify Input Purpose (AA) | An `email`, `tel` or `password` field, or a text field named from a closed list (e-mail, phone, given name, postal code…), with no `autocomplete`. | Any `autocomplete` value, `off` included; search, comment and free fields; read-only or disabled fields. |
+| `input-type-generic` | none (Vercel) | `type="text"` (or none) where `autocomplete`, `name` or `id` says e-mail, telephone or URL. | The right `type`; an `inputmode` saying the same. |
+| `icon-control-unnamed` | 4.1.2 Name, Role, Value (A); 2.4.4 for a link | A button or link whose only content is an `<svg>` with no `<title>` or label, or an `<img alt="">`. | Text, `sr-only` text, `aria-label`, a titled `<svg>`, an `<img>` with alt text. An `<img>` with no `alt` is `img-missing-alt`'s. |
+| `onclick-missing-keyboard` | 2.1.1 Keyboard (A) | An inline `onclick` on a non-native element (`li`, `td`, `img`, a `role="button"` `div` with `tabindex`) with no `onkeydown`, `onkeyup` or `onkeypress`. | Native controls; a container holding a native control (event delegation); `<html>`, `<body>`; a bare `div`/`span`, which is `div-onclick`'s. |
+| `label-for-missing-target` | 1.3.1 Info and Relationships (A) | `<label for="x">` in a whole page that holds no `id="x"`. | A fragment, whose fields often live in another file. |
+| `button-navigates` | none (Vercel; the role announced is wrong) | An inline `onclick` that assigns `location` or calls `window.open`, on anything but `<a>`. | A comparison such as `location.hash == …`. |
+| `lang-rtl-missing-dir` | 1.3.2 Meaningful Sequence (A); technique H56 | A `lang` of a right-to-left language (Arabic, Hebrew, Persian, Urdu…) with no `dir` on the element or an ancestor. | `dir` anywhere up the tree; `<bdi>`. |
+| `page-missing-bypass` | 2.4.1 Bypass Blocks (A) | A whole page with a `<nav>` or `<header>`, no `<main>` / `role="main"` and no in-page link before or inside its first navigation. | A `<main>` landmark (technique ARIA11); a skip link; a fragment. |
+| `video-autoplay-loop-no-pause` | 2.2.2 Pause, Stop, Hide (A) | `<video autoplay loop>` without `controls`, in a page with no control named pause, stop or play and none whose `aria-controls` names the video. | `controls`; a scripted pause button the source shows; a video that does not loop. |
+| `css-motion-no-reduce-guard` | 2.3.3 Animation from Interactions (AAA) | An `animation` declaration in a `<style>` block or a `style` attribute, in a page where `prefers-reduced-motion` appears nowhere. Once per page. | Any mention of `prefers-reduced-motion` (CSS, `media`, script); `animation: none`; a linked stylesheet. |
+| `dark-mode-missing-color-scheme` | none (Vercel; related to 1.4.3) | A page with a `prefers-color-scheme: dark` query or a `dark:` utility but no `<meta name="color-scheme">`, no `color-scheme` declaration and no script setting it. | Either declaration; a linked stylesheet. |
+| `sticky-header-no-scroll-padding` | 2.4.11 Focus Not Obscured (Minimum) (AA) | A `<header>` or `<nav>` with `sticky` or `fixed` plus `top-0`, in a page with no `scroll-p*-` / `scroll-m*-` utility and no `scroll-padding` / `scroll-margin` declaration. | Either; a linked stylesheet. |
+| `code-missing-translate-no` | none (Vercel) | The outermost `<code>`, `<kbd>`, `<samp>` or `<pre>` with no `translate="no"` or `notranslate` class on it or an ancestor. | Empty elements; a nested code element (the outer one is reported). |
+| `img-missing-dimensions` | none (Vercel; layout shift) | An `<img>` with a `src` and neither both `width` and `height`, nor an `aspect-*` / `size-*` utility, nor both `h-*` and `w-*`, nor an `aspect-ratio` in its `style`. | An `<img>` with no `src`, which a script fills; `hidden` images. |
+
+`input-missing-label` also reads `<select>` and `<textarea>` since this set
+arrived, after the guideline "Form controls need `<label>` or `aria-label`".
+
+The guidelines left out need a browser or a person: announcements of async
+updates, focus after a failed submit, deep links, scroll and drag behaviour,
+hover feedback, copy style, React hydration, list virtualisation.
+
+## What these forty-four rules do not cover
 
 The linter is static by design (see `README.md` / `LISEZMOI.md` for why), so it cannot see:
 

@@ -1,6 +1,6 @@
 # A11y linter: `sprezzature-accessibility-lint`
 
-Static lint with no DOM (Document Object Model, the tree of elements a browser builds from a page), for CI (continuous integration, the checks a server runs on every change pushed to a repository) and pre-commit hooks. No browser, no JavaScript execution; it runs over HTML source. Catches **27 source-decidable failures** of WCAG (Web Content Accessibility Guidelines, the W3C's (World Wide Web Consortium, the body that writes the web's standards) rules for an accessible page) and WAI-ARIA (the Web Accessibility Initiative's Accessible Rich Internet Applications, the `role` and `aria-*` attributes that tell a screen reader what a custom widget is). Each WCAG rule is a numbered SC (success criterion, one testable requirement such as 1.1.1).
+Static lint with no DOM (Document Object Model, the tree of elements a browser builds from a page), for CI (continuous integration, the checks a server runs on every change pushed to a repository) and pre-commit hooks. No browser, no JavaScript execution; it runs over HTML source. Catches **44 source-decidable failures** of WCAG (Web Content Accessibility Guidelines, the W3C's (World Wide Web Consortium, the body that writes the web's standards) rules for an accessible page) and WAI-ARIA (the Web Accessibility Initiative's Accessible Rich Internet Applications, the `role` and `aria-*` attributes that tell a screen reader what a custom widget is). Each WCAG rule is a numbered SC (success criterion, one testable requirement such as 1.1.1).
 
 **Not a replacement for axe-core, Pa11y, or Lighthouse.** Those run a real browser and catch the dynamic / runtime failures that no static parser can see: colour-only state after JavaScript runs, focus order after a route change, name/role/value after a WAI-ARIA attribute changes, contrast after a runtime theme switch, live-region announcement order. Use `sprezzature-accessibility-lint` in pre-commit; use axe-core (or Pa11y, or Lighthouse) in your end-to-end suite. Run both.
 
@@ -30,7 +30,7 @@ sprezzature-accessibility-lint --format json public/index.html
 # Skip a couple of rules
 sprezzature-accessibility-lint --ignore heading-skip,motion-no-reduce-guard public/
 
-# Auto-fix the mechanically-fixable rules (6 of the 27)
+# Auto-fix the mechanically-fixable rules (6 of the 44)
 sprezzature-accessibility-lint --fix --dry-run public/
 ```
 
@@ -49,7 +49,7 @@ Each rule has a stable identifier so the `--ignore` flag and JSON (JavaScript Ob
 | `a-empty` | `<a>` with no text, no `aria-label`, no `aria-labelledby`, no `title`, no inline image. | WCAG SC 2.4.4. |
 | `button-empty` | `<button>` with no text, no `aria-label`, no `aria-labelledby`, no `title`, no inline icon. | WCAG SC 4.1.2. |
 | `div-onclick` | `<div>` / `<span>` with `onclick` but no `role="button"` and no `tabindex`. | WCAG SC 2.1.1. |
-| `input-missing-label` | `<input>` not wrapped in a `<label>`, not referenced by a `<label for=>`, and with neither `aria-label` nor `aria-labelledby`. Hidden, submit, button, reset and image inputs are exempt. | WCAG SC 3.3.2. |
+| `input-missing-label` | `<input>`, `<select>` or `<textarea>` not wrapped in a `<label>`, not referenced by a `<label for=>`, and with neither `aria-label` nor `aria-labelledby`. Hidden, submit, button, reset and image inputs are exempt. | WCAG SC 3.3.2. |
 | `dialog-missing-close` | `<dialog>` without an obvious close affordance (a button with `value="cancel"` or `value="close"`, `autofocus`, or accessible name "Close" / "Cancel" / "Fermer" / "Annuler" / "Schließen"). | WAI-ARIA modal pattern. |
 | `tabindex-positive` | `tabindex` ≥ 1, which breaks DOM tab order. | WAI-ARIA Authoring Practices. |
 | `aria-hidden-interactive` | `aria-hidden="true"` on a `<button>` / `<a>` / `<input>` / `<select>` / `<textarea>`, which removes the control from assistive technology but leaves it focusable. Not flagged when the element is out of the tab order: `tabindex="-1"`, `disabled`, `inert`, or an `<a>` without `href` (the correct way to hide the second copy of a duplicated link). | WAI-ARIA spec. |
@@ -69,6 +69,23 @@ Each rule has a stable identifier so the `--ignore` flag and JSON (JavaScript Ob
 | `body-text-leading-tight` | Computed line height under 1.5 on running text: `leading-none` / `-tight` / `-snug`, a fixed `leading-N` over the font size, `line-height` in CSS, and the line height Tailwind's `text-xs` (1.33), `text-sm` (1.43) and `text-xl` (1.4) bring. Display type exempt. | WCAG SC 1.4.8 (AAA); BDA style guide. |
 | `body-text-line-too-long` | Longest possible line over 80 characters at some breakpoint, from the nearest `max-w-*` / `w-*` / `container` / `max-width`, the breakpoint's widest screen, padding and `grid-cols-N`, at 0.5 em per character. Silent inside a flex row, and for "no limit at all" when the page links a stylesheet. | WCAG SC 1.4.8 (AAA); BDA asks 60 to 70. |
 | `text-underline-not-link` | An underline at rest (`underline`, `text-decoration: underline`, `<u>`) on text that is not a link, not in one, not a control, holding no link. `<abbr>` exempt. | BDA style guide; web convention. |
+| `viewport-zoom-disabled` | `<meta name="viewport">` with `user-scalable=no` or `maximum-scale` under 2. | WCAG SC 1.4.4; Vercel Web Interface Guidelines. |
+| `focus-outline-removed` | `outline-none` / `outline: none` on a focusable control with no focus indicator drawn in its place. | WCAG SC 2.4.7; Vercel. |
+| `input-paste-blocked` | Inline `onpaste` that cancels paste. | WCAG SC 3.3.8; Vercel. |
+| `input-missing-autocomplete` | E-mail, phone, password or named personal field with no `autocomplete`. Warning. | WCAG SC 1.3.5; Vercel. |
+| `input-type-generic` | `type="text"` on an e-mail, phone or URL field. Warning. | Vercel. |
+| `icon-control-unnamed` | Button or link holding only an unnamed `<svg>` or an `<img alt="">`. | WCAG SC 4.1.2; Vercel. |
+| `onclick-missing-keyboard` | Inline `onclick` on a non-native element with no key handler. | WCAG SC 2.1.1; Vercel. |
+| `label-for-missing-target` | `<label for>` naming an id the page does not hold. | WCAG SC 1.3.1; Vercel. |
+| `button-navigates` | Inline `onclick` that assigns `location` or calls `window.open`. Warning. | Vercel. |
+| `lang-rtl-missing-dir` | Right-to-left `lang` with no `dir` up the tree. Warning. | WCAG SC 1.3.2, technique H56. |
+| `page-missing-bypass` | Navigation, no `<main>`, no skip link. Warning. | WCAG SC 2.4.1; Vercel. |
+| `video-autoplay-loop-no-pause` | `<video autoplay loop>` with no controls and no pause button in the page. | WCAG SC 2.2.2; Vercel. |
+| `css-motion-no-reduce-guard` | CSS `animation` in a page that never names `prefers-reduced-motion`. Warning. | WCAG SC 2.3.3; Vercel. |
+| `dark-mode-missing-color-scheme` | Dark theme with no `color-scheme` declared. Warning. | Vercel. |
+| `sticky-header-no-scroll-padding` | Header pinned with `sticky top-0`, no scroll padding. Warning. | WCAG SC 2.4.11; Vercel. |
+| `code-missing-translate-no` | `<code>`, `<kbd>`, `<samp>`, `<pre>` without `translate="no"`. Warning. | Vercel. |
+| `img-missing-dimensions` | `<img>` with no `width` and `height`. Warning. | Vercel (layout shift). |
 
 The media rules see that a caption track is **declared**, never that its text
 is right or in sync; `sprezzature-audio` drafts the WebVTT the declaration

@@ -39,11 +39,11 @@ def test_lint_a11y_clean_html() -> None:
         <html lang="en">
         <head><meta charset="utf-8"><title>Test</title></head>
         <body>
-          <img src="chart.png" alt="Monthly revenue bar chart">
+          <img src="chart.png" alt="Monthly revenue bar chart" width="800" height="450">
           <a href="/about">About us</a>
           <button aria-label="Close dialog">X</button>
           <label for="email">Email</label>
-          <input id="email" type="email">
+          <input id="email" type="email" autocomplete="email">
           <h1>Title</h1>
           <h2>Section</h2>
         </body>

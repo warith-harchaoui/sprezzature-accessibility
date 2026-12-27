@@ -45,7 +45,7 @@ answers when the request or the file in hand is about one of these objects:
   spacing 0.16em, paragraph spacing 2em, at most 80 characters a line, not
   justified); the British Dyslexia Association style guide. Plus
   `motion-reduce:` guards and `animate-*`.
-- **Any of the twenty-seven rule ids**, listed in `README.md` and
+- **Any of the forty-four rule ids**, listed in `README.md` and
   `references/lint-rules.md`.
 
 The request then takes one of four shapes: check the markup, say what is checked,

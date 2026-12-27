@@ -18,7 +18,7 @@ pas sur la page.
 Laissez une [⭐️](https://github.com/warith-harchaoui/sprezzature-accessibility) sur GitHub si mon aide le mérite.
 
 La moitié audit est un linter statique, qui rend ses constats en texte ou en JSON
-(*JavaScript Object Notation*, du texte en champs nommés qu'un script sait lire : une entrée par constat, avec sa règle, sa ligne et son message) : vingt-sept règles issues des WCAG (*Web Content
+(*JavaScript Object Notation*, du texte en champs nommés qu'un script sait lire : une entrée par constat, avec sa règle, sa ligne et son message) : quarante-quatre règles issues des WCAG (*Web Content
 Accessibility Guidelines*, la norme du W3C (*World Wide Web Consortium*, l'organisme qui écrit les règles du web, dont le langage HTML) qui définit ce que « accessible » veut
 dire pour le web) et de la *Web Accessibility Initiative, Accessible Rich Internet Applications*
 (WAI-ARIA : le vocabulaire d'attributs, `role`, `aria-label` et
@@ -44,7 +44,18 @@ dont un lecteur dyslexique lit le texte courant : l'espacement des lettres
 resserré, le texte justifié, les longs paragraphes centrés, les longs passages en
 italique ou en capitales, un interligne sous 1,5, les lignes de plus de
 80 caractères, et le texte souligné qui n'est pas un lien.
-Six de ces vingt-sept règles disposent en plus d'une correction automatique mécanique
+
+Les *Web Interface Guidelines* de Vercel fournissent les autres, toutes lues dans la source. Elles
+relèvent le zoom bloqué par la balise viewport, un contour de focus retiré sans remplaçant, le
+collage interdit, un champ personnel sans `autocomplete` ou avec le mauvais `type`, un bouton
+réduit à une icône sans nom. Elles relèvent encore un clic inerte au clavier, une étiquette
+pointée vers rien, un bouton changeant de page, un texte de droite à gauche sans direction, une
+page sans moyen de passer sa navigation. Le dernier groupe couvre une vidéo sans fin ni pause, une
+animation CSS sourde au mouvement réduit, un thème sombre sans `color-scheme`, un en-tête collé
+par-dessus le focus, du code réécrit par la traduction du navigateur, une image dont l'arrivée
+fait sauter le texte.
+
+Six de ces quarante-quatre règles disposent en plus d'une correction automatique mécanique
 (`--fix`), pour que la porte répare elle-même ce qu'elle peut réparer sans risque,
 au lieu de se contenter de le signaler.
 
@@ -66,15 +77,18 @@ réel.
 
 ## Comment ça marche
 
-![Schéma de flux. En haut, le HTML que vous tenez alimente deux voies. La voie de gauche fabrique : elle lit la page autour d'une image, interroge un modèle de vision local, et réécrit l'attribut alt dans la page. La voie de droite contrôle : elle lit la source sans navigateur, tranche vingt-sept règles, et rend ses constats en texte ou en JSON, avec le code de sortie 1 dès qu'il y en a un. Les deux voies se rejoignent en un seul résultat, une page qu'un lecteur d'écran lit et qu'un clavier atteint.](https://raw.githubusercontent.com/warith-harchaoui/sprezzature-accessibility/main/assets/comment-ca-marche.svg)
+![Schéma de flux. En haut, le HTML que vous tenez alimente deux voies. La voie de gauche fabrique : elle lit la page autour d'une image, interroge un modèle de vision local, et réécrit l'attribut alt dans la page. La voie de droite contrôle : elle lit la source sans navigateur, tranche quarante-quatre règles, et rend ses constats en texte ou en JSON, avec le code de sortie 1 dès qu'il y en a un. Les deux voies se rejoignent en un seul résultat, une page qu'un lecteur d'écran lit et qu'un clavier atteint.](https://raw.githubusercontent.com/warith-harchaoui/sprezzature-accessibility/main/assets/comment-ca-marche.svg)
 
 ## Fonctionnalités
 
-- 27 règles couvrant img, a, button, div/span, input, dialog, html, tabindex, aria,
-  l'ordre des titres, l'état par couleur seule, les gardes motion-reduce, les
-  médias temporels (sous-titres vidéo, transcription audio, lecture automatique
-  non muette, commandes au clavier, langue de la piste de sous-titres), et la
-  lecture pour les lecteurs dyslexiques (voir plus bas).
+- 44 règles. Elles couvrent img, a, button, div/span, input, dialog, html, tabindex,
+  aria, l'ordre des titres, l'état par couleur seule, les gardes motion-reduce, les
+  médias temporels (sous-titres vidéo, transcription audio, lecture automatique non
+  muette, commandes au clavier, langue de la piste de sous-titres), la lecture pour
+  les lecteurs dyslexiques (section « La lecture pour les lecteurs dyslexiques »).
+  Les *Web Interface Guidelines* de Vercel ajoutent le reste : zoom, contour de
+  focus, collage, autocomplete, nom des icônes, clavier des clics, mode sombre,
+  traduction, taille des images.
 - Correction automatique pour 6 règles (`--fix`) : détection et insertion du
   `lang`, suppression d'aria redondant, rétrogradation du tabindex, suppression
   d'aria-hidden, ajout de la garde motion-reduce, suppression du resserrement de
@@ -370,7 +384,7 @@ skill. Depuis Python, `sprezzature_accessibility.skill_path()` renvoie le dossie
 | `a-empty` | erreur | `<a>` sans nom accessible |
 | `button-empty` | erreur | `<button>` sans nom accessible |
 | `div-onclick` | erreur | div/span avec onclick, sans role ni tabindex |
-| `input-missing-label` | erreur | `<input>` sans label associé |
+| `input-missing-label` | erreur | `<input>`, `<select>` ou `<textarea>` sans label associé |
 | `dialog-missing-close` | erreur | `<dialog>` sans moyen de fermeture |
 | `html-missing-lang` | erreur | `<html>` sans attribut lang |
 | `tabindex-positive` | erreur | tabindex ≥ 1 casse l'ordre du DOM |
@@ -391,6 +405,23 @@ skill. Depuis Python, `sprezzature_accessibility.skill_path()` renvoie le dossie
 | `body-text-leading-tight` | avertissement | interligne sous 1,5 sur du texte de lecture (WCAG 1.4.8 ; BDA) |
 | `body-text-line-too-long` | avertissement | lignes de plus de 80 caractères (WCAG 1.4.8 ; la BDA demande 60 à 70) |
 | `text-underline-not-link` | avertissement | texte souligné qui n'est pas un lien (BDA) |
+| `viewport-zoom-disabled` | erreur | balise viewport qui bloque le zoom : `user-scalable=no` ou `maximum-scale` sous 2 (WCAG 1.4.4) |
+| `focus-outline-removed` | erreur | contour de focus retiré (`outline-none`, `outline: none`) sans autre indicateur à sa place (WCAG 2.4.7) |
+| `input-paste-blocked` | erreur | gestionnaire `onpaste` en ligne qui annule le collage (WCAG 3.3.8) |
+| `input-missing-autocomplete` | avertissement | champ e-mail, téléphone, mot de passe ou donnée personnelle nommée sans `autocomplete` (WCAG 1.3.5) |
+| `input-type-generic` | avertissement | `type="text"` sur un champ dont le nom ou l'`autocomplete` annonce un e-mail, un téléphone ou une URL |
+| `icon-control-unnamed` | erreur | bouton ou lien qui ne montre qu'une icône et n'a pas de nom (WCAG 4.1.2) |
+| `onclick-missing-keyboard` | erreur | `onclick` en ligne sur un élément non natif, sans gestionnaire clavier (WCAG 2.1.1) |
+| `label-for-missing-target` | erreur | `<label for>` qui nomme un id absent de la page (WCAG 1.3.1) |
+| `button-navigates` | avertissement | `onclick` en ligne qui change de page là où un `<a href>` s'impose |
+| `lang-rtl-missing-dir` | avertissement | `lang` d'une langue écrite de droite à gauche, sans `dir` (WCAG 1.3.2) |
+| `page-missing-bypass` | avertissement | navigation sans repère `<main>` ni lien d'évitement (WCAG 2.4.1) |
+| `video-autoplay-loop-no-pause` | erreur | `<video autoplay loop>` sans commandes ni bouton pause (WCAG 2.2.2) |
+| `css-motion-no-reduce-guard` | avertissement | animation CSS dans une page qui ne lit jamais `prefers-reduced-motion` (WCAG 2.3.3) |
+| `dark-mode-missing-color-scheme` | avertissement | thème sombre sans `color-scheme` déclaré : des champs clairs sur une page sombre |
+| `sticky-header-no-scroll-padding` | avertissement | en-tête collé en haut sans marge de défilement : le focus atterrit dessous (WCAG 2.4.11) |
+| `code-missing-translate-no` | avertissement | `<code>`, `<kbd>`, `<samp>` ou `<pre>` sans `translate="no"` |
+| `img-missing-dimensions` | avertissement | `<img>` sans `width` ni `height` : le texte saute au chargement |
 
 La sévérité est celle que rapporte l'API HTTP. La ligne de commande sort en 1 sur
 tout constat, avertissements compris. Six de ces règles portent aussi un correcteur

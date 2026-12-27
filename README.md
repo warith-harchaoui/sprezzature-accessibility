@@ -16,7 +16,7 @@ invisible to a screen reader as if the image were missing from the page.
 Drop a [⭐️](https://github.com/warith-harchaoui/sprezzature-accessibility) on GitHub if my help deserves it.
 
 The audit half is a static linter, reporting as text or JSON
-(JavaScript Object Notation, plain text in named fields that a script can read: one entry per finding, with its rule, line and message): twenty-seven rules from WCAG (Web Content Accessibility
+(JavaScript Object Notation, plain text in named fields that a script can read: one entry per finding, with its rule, line and message): forty-four rules from WCAG (Web Content Accessibility
 Guidelines, the standard of the W3C (World Wide Web Consortium, the body that writes the web's rules, the HTML language among them) that defines what "accessible" means for the web) and
 the Web Accessibility Initiative's Accessible Rich Internet Applications (WAI-ARIA: the
 attribute vocabulary, `role`, `aria-label` and the like, that lets custom widgets
@@ -36,7 +36,18 @@ guard, five checks on time-based media (captions, transcripts, unmuted autoplay,
 keyboard controls and caption-track language), and eight checks on how running
 text reads for a dyslexic reader: tight letter-spacing, justified text, long
 centred paragraphs, long passages in italic or in capitals, line height under 1.5,
-lines over 80 characters, and underlined text that is not a link. Six of the twenty-seven rules
+lines over 80 characters, and underlined text that is not a link.
+
+The Vercel Web Interface Guidelines bring the rest, each read from source. They catch zoom
+locked by the viewport, a focus outline removed without a replacement, blocked paste, personal
+fields without `autocomplete` or with the wrong `type`, icon-only controls with no name. They
+also catch click handlers a keyboard cannot fire, labels pointing nowhere, buttons that change
+page, right-to-left text with no direction, a page with no way past its navigation. The last
+group covers endless video with no pause, CSS animation that ignores reduced motion, a dark
+theme that omits `color-scheme`, a pinned header over the focus, code that browser translation
+would rewrite, images that make the text jump as they load.
+
+Six of the forty-four rules
 also ship a mechanical auto-fix (`--fix`), so the gate can repair what it safely
 can instead of only reporting it.
 
@@ -55,14 +66,17 @@ second pass.
 
 ## How it works
 
-![Flow diagram. At the top, the HTML you are holding feeds two lanes. The left lane makes: it reads the page around an image, asks a local vision model, and writes the alt attribute back into the page. The right lane audits: it scans the source text with no browser, decides twenty-seven rules, and returns findings as text or JSON with exit code 1 on any finding. Both lanes meet in one outcome, a page a screen reader can read and a keyboard can reach.](https://raw.githubusercontent.com/warith-harchaoui/sprezzature-accessibility/main/assets/how-it-works.svg)
+![Flow diagram. At the top, the HTML you are holding feeds two lanes. The left lane makes: it reads the page around an image, asks a local vision model, and writes the alt attribute back into the page. The right lane audits: it scans the source text with no browser, decides forty-four rules, and returns findings as text or JSON with exit code 1 on any finding. Both lanes meet in one outcome, a page a screen reader can read and a keyboard can reach.](https://raw.githubusercontent.com/warith-harchaoui/sprezzature-accessibility/main/assets/how-it-works.svg)
 
 ## Features
 
-- 27 rules covering img, a, button, div/span, input, dialog, html, tabindex, aria,
-  heading order, colour-only state, motion-reduce guards, time-based media (video
-  captions, audio transcripts, unmuted autoplay, keyboard controls, caption-track
-  language), and reading for dyslexic readers (see below).
+- 44 rules. They cover img, a, button, div/span, input, dialog, html, tabindex,
+  aria, heading order, colour-only state, motion-reduce guards, time-based media
+  (video captions, audio transcripts, unmuted autoplay, keyboard controls,
+  caption-track language), reading for dyslexic readers (section “Reading for
+  dyslexic readers”). The Vercel Web Interface Guidelines add the rest: zoom, focus
+  outline, paste, autocomplete, icon names, keyboard twins of click handlers, dark
+  mode, translation, image size.
 - Auto-fix for 6 rules (`--fix`): `lang` detection and insertion, redundant aria
   removal, tabindex demotion, aria-hidden strip, motion-reduce guard append,
   tight-tracking strip. Idempotent: a second run applies nothing.
@@ -349,7 +363,7 @@ skills directory is itself read as a skill. From Python,
 | `a-empty` | error | `<a>` with no accessible name |
 | `button-empty` | error | `<button>` with no accessible name |
 | `div-onclick` | error | onclick div/span without role+tabindex |
-| `input-missing-label` | error | `<input>` without associated label |
+| `input-missing-label` | error | `<input>`, `<select>` or `<textarea>` without associated label |
 | `dialog-missing-close` | error | `<dialog>` without close affordance |
 | `html-missing-lang` | error | `<html>` without lang attribute |
 | `tabindex-positive` | error | tabindex >= 1 breaks DOM order |
@@ -370,6 +384,23 @@ skills directory is itself read as a skill. From Python,
 | `body-text-leading-tight` | warning | line height under 1.5 on running text (WCAG 1.4.8; BDA) |
 | `body-text-line-too-long` | warning | lines over 80 characters (WCAG 1.4.8; BDA asks 60 to 70) |
 | `text-underline-not-link` | warning | underlined text that is not a link (BDA) |
+| `viewport-zoom-disabled` | error | viewport meta that blocks zoom: `user-scalable=no` or `maximum-scale` under 2 (WCAG 1.4.4) |
+| `focus-outline-removed` | error | focus outline removed (`outline-none`, `outline: none`) with no indicator drawn in its place (WCAG 2.4.7) |
+| `input-paste-blocked` | error | inline `onpaste` handler that cancels paste (WCAG 3.3.8) |
+| `input-missing-autocomplete` | warning | e-mail, phone, password or named personal field without `autocomplete` (WCAG 1.3.5) |
+| `input-type-generic` | warning | `type="text"` on a field whose name or `autocomplete` says e-mail, phone or URL |
+| `icon-control-unnamed` | error | button or link that shows only an icon and has no name (WCAG 4.1.2) |
+| `onclick-missing-keyboard` | error | inline `onclick` on a non-native element with no key handler (WCAG 2.1.1) |
+| `label-for-missing-target` | error | `<label for>` naming an id the page does not hold (WCAG 1.3.1) |
+| `button-navigates` | warning | inline `onclick` that changes page where an `<a href>` belongs |
+| `lang-rtl-missing-dir` | warning | right-to-left `lang` with no `dir` (WCAG 1.3.2) |
+| `page-missing-bypass` | warning | navigation with no `<main>` landmark and no skip link (WCAG 2.4.1) |
+| `video-autoplay-loop-no-pause` | error | `<video autoplay loop>` with no controls and no pause button (WCAG 2.2.2) |
+| `css-motion-no-reduce-guard` | warning | CSS animation in a page that never reads `prefers-reduced-motion` (WCAG 2.3.3) |
+| `dark-mode-missing-color-scheme` | warning | dark theme with no `color-scheme` declared: light form fields on a dark page |
+| `sticky-header-no-scroll-padding` | warning | header pinned to the top with no scroll padding: the focus lands under it (WCAG 2.4.11) |
+| `code-missing-translate-no` | warning | `<code>`, `<kbd>`, `<samp>` or `<pre>` without `translate="no"` |
+| `img-missing-dimensions` | warning | `<img>` with no `width` and `height`: the text jumps when it loads |
 
 The severity is the one the HTTP API reports. The command line exits 1 on any
 finding, warnings included. Six of these rules also carry a mechanical fixer,

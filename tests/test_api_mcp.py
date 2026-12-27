@@ -48,7 +48,7 @@ def test_lint_finds_a_missing_alt() -> None:
 
 def test_clean_markup_reports_nothing() -> None:
     """A test that only ever finds faults would pass on a broken linter."""
-    html = '<html lang="en"><body><img src="a.png" alt="A cat"></body></html>'
+    html = '<html lang="en"><body><img src="a.png" alt="A cat" width="640" height="480"></body></html>'
     result = client.post("/v1/lint", json={"html": html}).json()
     assert result["findings"] == [], result["findings"]
 

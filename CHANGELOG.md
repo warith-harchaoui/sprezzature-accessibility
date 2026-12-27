@@ -4,6 +4,25 @@ All notable changes to sprezzature-accessibility are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **Rules from the Vercel Web Interface Guidelines** (snapshot pinned by
+  SHA-256 `d246b026…`). A read of the source decides each of these guidelines:
+  `viewport-zoom-disabled`, `focus-outline-removed`, `input-paste-blocked`,
+  `input-missing-autocomplete`, `input-type-generic`, `icon-control-unnamed`,
+  `onclick-missing-keyboard`, `label-for-missing-target`, `button-navigates`,
+  `lang-rtl-missing-dir`, `page-missing-bypass`,
+  `video-autoplay-loop-no-pause`, `css-motion-no-reduce-guard`,
+  `dark-mode-missing-color-scheme`, `sticky-header-no-scroll-padding`,
+  `code-missing-translate-no`, `img-missing-dimensions`. Each rule has its
+  pair of tests in `tests/test_vercel_rules.py`, one on the markup it catches,
+  one on the nearest markup it leaves alone. Rule count 27 → 44 in every
+  document.
+
+### Changed
+
+- `input-missing-label` reads `<select>` and `<textarea>` too.
+
 ## [1.7.0] — 2026-12-19
 
 ### Fixed

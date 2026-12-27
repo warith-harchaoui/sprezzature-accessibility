@@ -4,7 +4,7 @@ sprezzature-accessibility — static HTML accessibility linter.
 Two halves of one job — **audit** what a page gets wrong about
 accessibility, and **make** the content it is missing.
 
-The audit half: twenty-seven rules from WCAG (Web Content Accessibility Guidelines) and
+The audit half: forty-four rules from WCAG (Web Content Accessibility Guidelines) and
 WAI-ARIA (the W3C's accessible-widget attribute vocabulary), each
 decidable by reading the HTML source alone, with no browser involved:
 missing alt text, unlabelled inputs, empty buttons, onclick divs,
@@ -12,7 +12,10 @@ missing dialog close, lang attribute, heading order, color-only state,
 motion-reduce guards, five checks on time-based media (captions,
 track language, media controls), and eight on how running text reads
 for a dyslexic reader (letter-spacing, justification, centring, italic,
-capitals, line height, line length, underline). Six of the twenty-seven also ship a
+capitals, line height, line length, underline), plus the Vercel Web
+Interface Guidelines a source read decides (zoom lock, focus outline,
+paste, autocomplete, icon names, dark mode, translation, image size).
+Six of the forty-four also ship a
 mechanical fixer. The lint imports the standard library only (plus
 langdetect when it is installed). Pairs with axe-core /
 Pa11y, which check the page after a browser has rendered it (the

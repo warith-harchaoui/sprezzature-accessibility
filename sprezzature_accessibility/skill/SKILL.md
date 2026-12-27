@@ -2,9 +2,10 @@
 name: sprezzature-accessibility
 description: >-
   Static HTML accessibility lint **and** the alt text it tells you is
-  missing. Twenty-seven rules read from source, no browser: missing
+  missing. 44 rules read from source, no browser: missing
   alt, unlabelled inputs, empty buttons, clickable div, dialog close,
-  lang, heading order, colour-only state, motion guards, captions, and
+  lang, heading order, colour-only state, motion guards, captions,
+  focus outline,
   text a dyslexic reader struggles with (justified, italic, capitals,
   tight or overlong lines); JSON / exit codes for CI. `--fix-alt` drafts
   the alt with a local vision model from the image and its page. Use
@@ -70,7 +71,7 @@ order, announcement of live regions).
 | **Make**: draft the alt the audit says is missing | `sprezzature-accessibility-lint --fix-alt` | For every `<img>` with no `alt`, drafts one with the local vision model, from the image **and the text around it in that same page**, plus the proper nouns the page uses. Language: `--alt-lang`, else the page's `<html lang>`, else detection on the page text, else the environment locale. Remote or missing images are left alone and reported. Separate from `--fix` on purpose: that one is mechanical, offline and idempotent; this calls a model and writes prose a person should read. |
 | **Make**: draft alt for one image | `sprezzature-accessibility-alt` (alias `make-alt`) | Same engine, one image at a time, with `--kind` (the six purposes of an image defined by the W3C (World Wide Web Consortium, the body that writes the web's standards)), `--context`, `--lang`, `--longdesc`, `--in DOC`, `--vocab`, `--vocab-from`, `--auto-project`, `--resize`, `--no-cache`. Alt text on stdout, capped at 150 characters. |
 | **Make**: opt-in comfortable-reading CSS (Cascading Style Sheets, the language that sets a web page's colours, fonts and layout) for dyslexic readers and everyone else | `sprezzature-accessibility-reading` (first name, still installed: `sprezzature-accessibility-text-spacing`) | Emits the reading preset: the WCAG (Web Content Accessibility Guidelines, the international rules a web page must follow to be usable by people with disabilities) 1.4.12 Text Spacing minimums (line height 1.5, letter spacing 0.12em, word spacing 0.16em, paragraph spacing 2em) for the body-text tags the linter checks, then lines bounded to 70 characters, start-aligned, upright and in their own case (WCAG 1.4.8, British Dyslexia Association style guide). `--measure` sets the line length (0 leaves it), `--spacing-only` prints the 1.4.12 block alone; `--attr`, `--value`, `--out` and one flag per value. No font is set: "dyslexia fonts" have no reading benefit in the studies. |
-| **Audit**: gate before ship | `sprezzature-accessibility-lint` | Twenty-seven static rules over HTML, listed below. Exit 1 on any finding, 0 on a clean run, 2 on a usage error such as a path that does not exist; `--format json` for CI, each finding with its severity; `--ignore` takes rule ids and refuses one that is not a rule; `--list-rules` prints them. |
+| **Audit**: gate before ship | `sprezzature-accessibility-lint` | Forty-four static rules over HTML, listed below. Exit 1 on any finding, 0 on a clean run, 2 on a usage error such as a path that does not exist; `--format json` for CI, each finding with its severity; `--ignore` takes rule ids and refuses one that is not a rule; `--list-rules` prints them. |
 
 The twenty-one rules without a fixer are *passed through* by `--fix`: they need
 a content decision nothing here can make for the user. `img-missing-alt` is
@@ -83,7 +84,7 @@ static-decidable rules before the diff lands.
 
 ## What the lint catches
 
-Twenty-seven rules decidable from the HTML source, no JavaScript execution
+Forty-four rules decidable from the HTML source, no JavaScript execution
 required (the ids used by `--ignore` and the JSON (JavaScript Object Notation, a text format in which programs store data as named fields, such as {"name": "Paris"}) output in parentheses):
 
 1. `<img>` without `alt` attribute (`img-missing-alt`).
@@ -142,6 +143,26 @@ words or more, display type (30px and up) exempt.
     `max-w-*`, padding and grid columns; `max-w-prose` passes.
 27. Underlined text that is not a link (`text-underline-not-link`).
 
+From the Vercel Web Interface Guidelines, quiet wherever the source leaves a doubt:
+
+28. Zoom blocked by the viewport (`viewport-zoom-disabled`).
+29. Focus outline removed with nothing drawn in its place (`focus-outline-removed`).
+30. Paste cancelled by an inline `onpaste` (`input-paste-blocked`).
+31. Personal field with no `autocomplete` (`input-missing-autocomplete`, warning).
+32. E-mail, phone or URL field left at `type="text"` (`input-type-generic`, warning).
+33. Icon-only button or link with no name (`icon-control-unnamed`).
+34. Click handler with no keyboard twin (`onclick-missing-keyboard`).
+35. `<label for>` pointing at no element (`label-for-missing-target`).
+36. Button whose click changes page (`button-navigates`, warning).
+37. Right-to-left `lang` with no `dir` (`lang-rtl-missing-dir`, warning).
+38. Navigation with no `<main>` and no skip link (`page-missing-bypass`, warning).
+39. Looping autoplay video with no pause (`video-autoplay-loop-no-pause`).
+40. CSS animation in a page that never reads reduced motion (`css-motion-no-reduce-guard`, warning).
+41. Dark theme with no `color-scheme` (`dark-mode-missing-color-scheme`, warning).
+42. Pinned header with no scroll padding (`sticky-header-no-scroll-padding`, warning).
+43. Code without `translate="no"` (`code-missing-translate-no`, warning).
+44. Image with no `width` and `height` (`img-missing-dimensions`, warning).
+
 No rule asks for a "dyslexia font": OpenDyslexic and Dyslexie showed no
 reading gain in controlled studies.
 
@@ -157,7 +178,7 @@ command line exits 1 on any finding, warnings included.
 
 | Trigger | Run |
 |---|---|
-| "a11y lint" / "check this HTML for accessibility" / "static a11y check" | `sprezzature-accessibility-lint <file-or-dir>` (twenty-seven rules, exit 1 on any finding). |
+| "a11y lint" / "check this HTML for accessibility" / "static a11y check" | `sprezzature-accessibility-lint <file-or-dir>` (forty-four rules, exit 1 on any finding). |
 | "fix accessibility" | `sprezzature-accessibility-lint --fix <file-or-dir>`, then lint again; report what remains. |
 | "missing alt" on a page / "img has no alt" | `sprezzature-accessibility-lint --fix-alt <file-or-dir>`; tell the user the alt texts are drafts to review. |
 | "alt text" / "describe this image" for one image | `sprezzature-accessibility-alt [--kind informative\|decorative\|functional\|text\|complex\|group] [--lang fr] [--in DOC] [--vocab-from DIR] <src>`. |
@@ -260,7 +281,7 @@ package, the same one that ships this skill:
 | Console entry point | Purpose |
 |---|---|
 | `sprezzature-accessibility` / `make-a11y` | Front door over the five tools, plus `tools` and `skill`. |
-| `sprezzature-accessibility-lint` | Twenty-seven-rule static lint, `--fix`, `--fix-alt`. Exit 1 on any finding. **Not** a substitute for a runtime audit. |
+| `sprezzature-accessibility-lint` | Forty-four-rule static lint, `--fix`, `--fix-alt`. Exit 1 on any finding. **Not** a substitute for a runtime audit. |
 | `sprezzature-accessibility-reading` / `sprezzature-accessibility-text-spacing` | The opt-in reading CSS preset (WCAG 1.4.12 spacing, then measure, alignment, upright type and own case), the make-side counterpart to the reading rules. |
 | `sprezzature-accessibility-alt` / `make-alt` | Alt text for one image. |
 | `sprezzature-accessibility-install-alt` | Checks that the configured server lists a vision model; `--ollama` installs Ollama, starts it, pulls the model. |
