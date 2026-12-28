@@ -1,52 +1,25 @@
 #!/usr/bin/env bash
-# Local CI of sprezzature-accessibility (rule of 2026-12-27: no GitHub Actions).
+# Pre-push gate: the local CI of this repository. GitHub Actions is not used
+# (decided 2026-12-27), so .githooks/local_ci.py replays the `run:` steps of
+# .github/workflows/ci.yml on each pushed commit, in a detached worktree, and
+# the push goes through only when every job is green.
 #
-# Replays the `run:` steps of .github/workflows/ci.yml, in its order, on the
-# commit being pushed, inside a detached worktree: the working tree often holds
-# other sessions' work in progress, which CI must not judge. PYTHONPATH points
-# at the worktree, otherwise the editable install would import the main tree.
-#
-# Job `test`: its install step (`pip install -e . -r requirements-dev.txt`) is
-# skipped, the shared environment already has those dependencies, and running
-# it would repoint the editable install at a temporary directory.
-# Job `floor`: runs as written (install the package on Python 3.10, import it),
-# in a throwaway uv virtualenv, since the install is the point of that job.
-#
-# The mypy and eval-collect steps this hook used to run are not in ci.yml, so
-# they left with the move to the workflow's exact sequence.
-#
-# One-time setup per clone (the repo config already does it here):
-#   git config core.hooksPath .githooks
+# One-time setup per clone: git config core.hooksPath .githooks
+# Bypass, rare and deliberate only: git push --no-verify
 set -euo pipefail
-root="$(git rev-parse --show-toplevel)"
+cd "$(git rev-parse --show-toplevel)"
+
+# The first interpreter that has pytest and PyYAML runs the CI: on 2026-12-26
+# `python3` here was a bare Homebrew 3.15 and a push was refused for a fault of
+# the machine, not of the code.
 py=""
 for cand in "${PYTHON:-}" python python3; do
     [[ -n "$cand" ]] || continue
-    if command -v "$cand" >/dev/null 2>&1 && "$cand" -c "import pytest" >/dev/null 2>&1; then py="$cand"; break; fi
+    if command -v "$cand" >/dev/null 2>&1 && "$cand" -c "import pytest, yaml" >/dev/null 2>&1; then
+        py="$cand"
+        break
+    fi
 done
-[[ -n "$py" ]] || { echo "[pre-push] no Python with pytest - push refused."; exit 1; }
-pybin="$(dirname "$(command -v "$py")")"
+[[ -n "$py" ]] || { echo "[pre-push] no Python with pytest and PyYAML on PATH - push aborted."; exit 1; }
 
-while read -r _local_ref local_sha _remote_ref _remote_sha; do
-    [[ "$local_sha" =~ ^0+$ ]] && continue   # branch deletion: nothing to test
-    base="$(mktemp -d)"
-    wt="$base/ci"
-    git -C "$root" worktree add --detach "$wt" "$local_sha" >/dev/null 2>&1
-    trap 'git -C "$root" worktree remove --force "$wt" >/dev/null 2>&1 || true; rm -rf "$base"' EXIT
-    cd "$wt"
-    export CI=true PYTHONPATH="$wt" PATH="$pybin:$PATH"
-
-    echo "[pre-push] local CI on ${local_sha:0:8}, job test: ruff..."
-    ruff check . || { echo "[pre-push] ruff red - push refused."; exit 1; }
-    echo "[pre-push] pytest..."
-    "$py" -m pytest -q -p no:cacheprovider || { echo "[pre-push] pytest red - push refused."; exit 1; }
-    echo "[pre-push] pytest (packaging)..."
-    "$py" -m pytest -q -m packaging -p no:cacheprovider || { echo "[pre-push] packaging tests red - push refused."; exit 1; }
-
-    echo "[pre-push] job floor: install and import on Python 3.10..."
-    { uv venv --quiet --python 3.10 "$base/floor" \
-        && env -u PYTHONPATH VIRTUAL_ENV="$base/floor" uv pip install --quiet . \
-        && env -u PYTHONPATH "$base/floor/bin/python" -c "import sprezzature_accessibility"; } \
-        || { echo "[pre-push] floor red - push refused."; exit 1; }
-    echo "[pre-push] local CI green."
-done
+exec "$py" .githooks/local_ci.py
