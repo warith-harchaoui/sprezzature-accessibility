@@ -51,8 +51,8 @@ Solo developers and small teams who:
   HTML source: no browser, no runtime DOM (Document Object Model, the live tree of elements a browser builds from the page), no waiting
   for a continuous-integration (CI, the automatic checks a server runs on every change pushed to a repository) container to start a headless Chromium.
 - Want the gate light: the lint imports only the Python standard library, and
-  a hook can install it as two packages
-  (`pip install --no-deps sprezzature-accessibility`, then `pip install click`).
+  a hook can install it as three packages
+  (`pip install --no-deps sprezzature-accessibility os-helper`, then `pip install click`).
 - Have no designer or quality-assurance (QA, the people who test a product before it ships) team, and want the static-decidable rules covered
   automatically before the diff lands, and the missing alt text drafted.
 

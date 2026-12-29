@@ -151,20 +151,22 @@ démarre puis télécharge `mistral-5-nano` (le tag exact de ce modèle chez Oll
 Les images sont réduites avant d'être envoyées au modèle : `--resize N` limite le
 plus grand côté à N pixels (1024 par défaut, 0 envoie les octets d'origine).
 
-### Pour un crochet de pré-commit : deux paquets
+### Pour un crochet de pré-commit : trois paquets
 
-Le lint a besoin de la bibliothèque standard plus click, et c'est pour cela qu'il
+Le lint a besoin de la bibliothèque standard, de click et du module d'enveloppe
+d'os-helper ; c'est pour cela qu'il
 tient dans un crochet de pré-commit : il tourne en quelques millisecondes, sans
 navigateur ni modèle derrière lui. L'essentiel d'une installation complète, ce sont
 les surfaces HTTP et MCP, qui ne servent à rien dans un crochet. Donc un crochet
 installe le lint et rien d'autre :
 
 ```bash
-pip install --no-deps sprezzature-accessibility
+pip install --no-deps sprezzature-accessibility os-helper
 pip install click
 ```
 
-Cela fait deux paquets au-dessus d'un venv neuf : click, et celui-ci. C'est énoncé
+Cela fait trois paquets au-dessus d'un venv neuf : click, os-helper sans ses
+propres dépendances (le lint n'en lit que `os_helper.envelope`) et celui-ci. C'est énoncé
 comme un delta et non comme un total, exprès : ce que `venv` sème est l'affaire de
 l'interpréteur, et ça diffère (3.11 ajoute setuptools, 3.13 non). Le delta est ce
 que ce paquet peut promettre. Sur une telle installation, `--fix` ne peut pas

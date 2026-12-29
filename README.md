@@ -138,19 +138,21 @@ starts it, then pulls `mistral-5-nano` (the exact Ollama tag of this model is st
 Images are downscaled before they are sent to the model: `--resize N` caps the
 longest edge at N pixels (1024 by default, 0 sends the original bytes).
 
-### For a pre-commit hook: two packages
+### For a pre-commit hook: three packages
 
-The lint needs the standard library plus click, and that is why it fits in a
+The lint needs the standard library plus click and the envelope module of
+os-helper, and that is why it fits in a
 pre-commit hook: it runs in milliseconds, with no browser and no model behind it.
 Most of a full install is the HTTP and MCP surfaces, which a hook has no use for.
 So a hook installs the lint and nothing else:
 
 ```bash
-pip install --no-deps sprezzature-accessibility
+pip install --no-deps sprezzature-accessibility os-helper
 pip install click
 ```
 
-That is two packages on top of a fresh venv: click, and this one. It is stated as
+That is three packages on top of a fresh venv: click, os-helper without its own
+dependencies (the lint reads only `os_helper.envelope`) and this one. It is stated as
 a delta rather than a total on purpose: what `venv` seeds is the interpreter's
 business, and it differs (3.11 adds setuptools, 3.13 does not). The delta is what
 this package can promise. On such an install `--fix` cannot guess a page language

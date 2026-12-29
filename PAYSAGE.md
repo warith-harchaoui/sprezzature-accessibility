@@ -42,8 +42,8 @@ les sous-titres sont lisibles.
 ## Quand la choisir
 
 - **Un crochet de pré-commit sur un dépôt de gabarits HTML.** Le lint
-  n'importe que la bibliothèque standard, s'installe en deux paquets
-  (`pip install --no-deps sprezzature-accessibility`, puis `click`) et lit une
+  n'importe que la bibliothèque standard, s'installe en trois paquets
+  (`pip install --no-deps sprezzature-accessibility os-helper`, puis `click`) et lit une
   page en quelques millisecondes. Rien à démarrer, pas de Chromium à
   télécharger, pas d'image de conteneur à faire grossir.
 - **Une porte d'intégration continue (CI) dans une image Python minimale.**

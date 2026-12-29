@@ -37,7 +37,9 @@ envelope, `{"ok": true, "data": <result>, "error": null}`, asked for with
   under the same rules through the public `envelope.fail`. `FormatChoice` in
   `scripts/_click.py`, the suite's shared copy, refuses `--format json`.
   `tests/test_cli_contract.py` guards the contract; one of its tests checks
-  that importing the command line loads neither `requests` nor `yaml`.
+  that importing the command line loads neither `requests` nor `yaml`. A
+  pre-commit hook now installs three packages, not two: `pip install --no-deps
+  sprezzature-accessibility os-helper`, then `click`.
 - Floors only, never a ceiling (suite rule, 2026-12-29). The caps are gone from
   `pyproject.toml`, `requirements-dev.txt` and
   `scripts/requirements-alt-text.txt`. `mcp<2.0` stays, measured that day:

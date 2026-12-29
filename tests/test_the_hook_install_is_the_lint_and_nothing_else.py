@@ -19,7 +19,9 @@ one -- a reader should not have to know a magic word before the package works.
 
 What a hook does instead
 ------------------------
-``pip install --no-deps`` plus click. **Two packages on top of a fresh venv**,
+``pip install --no-deps`` of this package and os-helper, plus click. **Three
+packages on top of a fresh venv** since lot 7 (2026-12-29), when the command
+line took its envelope from ``os_helper.envelope``,
 measured here rather than asserted -- a delta and not a total, because what
 ``venv`` seeds is the interpreter's business: 3.10 to 3.11 add setuptools and
 3.13 does not, and the first version of this file encoded the one it was
@@ -67,7 +69,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 #: `ensurepip` stopped doing that in 3.12, and this was written on a 3.13. The
 #: total measures the interpreter; the delta measures the package, which is the
 #: only half this repository can promise.
-HOOK_ADDS = {"click", "sprezzature-accessibility"}
+HOOK_ADDS = {"click", "os-helper", "sprezzature-accessibility"}
 
 PAGE = """<!doctype html>
 <html lang="en"><head><title>t</title></head>
@@ -93,7 +95,7 @@ def _installed(python: Path) -> set[str]:
 
 @pytest.fixture(scope="module")
 def hook_venv(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, set[str]]:
-    """A venv holding the package with no dependencies, plus click.
+    """A venv holding the package and os-helper with no dependencies, plus click.
 
     Returns the venv and the set of distributions it held **before** anything
     was installed, so the assertions can speak about the delta. What
@@ -104,7 +106,7 @@ def hook_venv(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, set[str]]
     venv.create(env, with_pip=True)
     python = env / ("Scripts" if sys.platform == "win32" else "bin") / "python"
     seeded = _installed(python)
-    for args in (["--no-deps", str(REPO_ROOT)], ["click>=8.1"]):
+    for args in (["--no-deps", str(REPO_ROOT), "os-helper>=4.4.0"], ["click>=8.1"]):
         done = subprocess.run(
             [str(python), "-m", "pip", "install", "-q", *args],
             capture_output=True,
@@ -119,11 +121,11 @@ def _bin(env: Path, name: str) -> Path:
     return env / ("Scripts" if sys.platform == "win32" else "bin") / name
 
 
-def test_the_hook_install_adds_two_packages(hook_venv: tuple[Path, set[str]]) -> None:
-    """Two, named. A count alone would not say *which* two.
+def test_the_hook_install_adds_three_packages(hook_venv: tuple[Path, set[str]]) -> None:
+    """Three, named. A count alone would not say *which* three.
 
     The names matter more than the number: a run that happened to install
-    `requests` and drop `click` would also count two.
+    `requests` and drop `click` would also count three.
     """
     env, seeded = hook_venv
     added = _installed(_bin(env, "python")) - seeded

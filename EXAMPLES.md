@@ -221,8 +221,9 @@ sprezzature-accessibility-reading \
 
 The lint takes one target, a file or a directory, so the hook lints the
 directory and does not receive file names. `language: system` uses the command
-already on `PATH`, for instance from the two-package install in the README
-(`pip install --no-deps sprezzature-accessibility` then `pip install click`).
+already on `PATH`, for instance from the three-package install in the README
+(`pip install --no-deps sprezzature-accessibility os-helper` then
+`pip install click`).
 
 ```yaml
 # .pre-commit-config.yaml
