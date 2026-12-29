@@ -154,24 +154,23 @@ plus grand côté à N pixels (1024 par défaut, 0 envoie les octets d'origine).
 ### Pour un crochet de pré-commit : trois paquets
 
 Le lint a besoin de la bibliothèque standard, de click et du module d'enveloppe
-d'os-helper ; c'est pour cela qu'il
-tient dans un crochet de pré-commit : il tourne en quelques millisecondes, sans
-navigateur ni modèle derrière lui. L'essentiel d'une installation complète, ce sont
-les surfaces HTTP et MCP, qui ne servent à rien dans un crochet. Donc un crochet
-installe le lint et rien d'autre :
+d'os-helper. C'est pour cela qu'il tient dans un crochet de pré-commit, où il
+tourne en quelques millisecondes, sans navigateur ni modèle derrière lui. Une
+installation complète pèse surtout par les surfaces HTTP et MCP, qui ne servent à
+rien dans un crochet. Un crochet installe donc le lint seul :
 
 ```bash
 pip install --no-deps sprezzature-accessibility os-helper
 pip install click
 ```
 
-Cela fait trois paquets au-dessus d'un venv neuf : click, os-helper sans ses
-propres dépendances (le lint n'en lit que `os_helper.envelope`) et celui-ci. C'est énoncé
-comme un delta et non comme un total, exprès : ce que `venv` sème est l'affaire de
-l'interpréteur, et ça diffère (3.11 ajoute setuptools, 3.13 non). Le delta est ce
-que ce paquet peut promettre. Sur une telle installation, `--fix` ne peut pas
-deviner la langue d'une page (pas de `langdetect`) : il laisse `html-missing-lang`
-à corriger par une personne.
+Cela fait trois paquets au-dessus d'un venv neuf : click, celui-ci et
+os-helper sans ses propres dépendances, puisque le lint n'en lit que
+`os_helper.envelope`. Le compte est un delta et non un total, exprès. Ce que
+`venv` sème dépend de l'interpréteur et change d'une version à l'autre (3.11
+ajoute setuptools, 3.13 non). Le delta est ce que ce paquet peut promettre. Sur
+une telle installation, `--fix` ne peut pas deviner la langue d'une page (pas de
+`langdetect`) et laisse donc `html-missing-lang` à corriger par une personne.
 
 C'est testé à chaque poussée.
 `tests/test_the_hook_install_is_the_lint_and_nothing_else.py` construit exactement

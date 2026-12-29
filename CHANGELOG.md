@@ -31,13 +31,13 @@ envelope, `{"ok": true, "data": <result>, "error": null}`, asked for with
 
 ### Added
 
-- The envelope comes from `os_helper.envelope`, shared by the whole suite
-  since os-helper 4.4.0, now a declared dependency at that floor.
+- The envelope is `os_helper.envelope`, which the whole suite shares since
+  os-helper 4.4.0, now a declared dependency at that floor.
   `sprezzature_accessibility/_contract.py` runs a command that is not a group
   under the same rules through the public `envelope.fail`. `FormatChoice` in
   `scripts/_click.py`, the suite's shared copy, refuses `--format json`.
-  `tests/test_cli_contract.py` guards the contract; one of its tests checks
-  that importing the command line loads neither `requests` nor `yaml`. A
+  `tests/test_cli_contract.py` guards the contract. One of its tests imports
+  the command line and checks that `requests` and `yaml` stay unloaded. A
   pre-commit hook now installs three packages, not two: `pip install --no-deps
   sprezzature-accessibility os-helper`, then `click`.
 - Floors only, never a ceiling (suite rule, 2026-12-29). The caps are gone from

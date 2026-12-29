@@ -140,23 +140,23 @@ longest edge at N pixels (1024 by default, 0 sends the original bytes).
 
 ### For a pre-commit hook: three packages
 
-The lint needs the standard library plus click and the envelope module of
-os-helper, and that is why it fits in a
-pre-commit hook: it runs in milliseconds, with no browser and no model behind it.
-Most of a full install is the HTTP and MCP surfaces, which a hook has no use for.
-So a hook installs the lint and nothing else:
+The lint needs the standard library, click and the envelope module of os-helper.
+That is why it fits in a pre-commit hook, where it runs in milliseconds with no
+browser and no model behind it. Most of a full install is the HTTP and MCP
+surfaces, which a hook has no use for. A hook therefore installs the lint alone:
 
 ```bash
 pip install --no-deps sprezzature-accessibility os-helper
 pip install click
 ```
 
-That is three packages on top of a fresh venv: click, os-helper without its own
-dependencies (the lint reads only `os_helper.envelope`) and this one. It is stated as
-a delta rather than a total on purpose: what `venv` seeds is the interpreter's
-business, and it differs (3.11 adds setuptools, 3.13 does not). The delta is what
-this package can promise. On such an install `--fix` cannot guess a page language
-(no `langdetect`), so it leaves `html-missing-lang` for a person to fix.
+That makes three packages on top of a fresh venv: click, this package and
+os-helper without its own dependencies, since the lint reads only
+`os_helper.envelope`. The count is a delta rather than a total on purpose. What
+`venv` seeds belongs to the interpreter and differs by version (3.11 adds
+setuptools, 3.13 does not). The delta is what this package can promise. On such
+an install `--fix` cannot guess a page language (no `langdetect`), so it leaves
+`html-missing-lang` for a person to fix.
 
 This is tested on every push.
 `tests/test_the_hook_install_is_the_lint_and_nothing_else.py` builds exactly that
