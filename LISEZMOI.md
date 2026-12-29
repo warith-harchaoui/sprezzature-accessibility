@@ -187,7 +187,7 @@ sprezzature-accessibility-lint public/index.html
 # Lint récursif d'un répertoire, sortie 1 sur tout constat
 sprezzature-accessibility-lint public/
 
-# Sortie JSON pour une chaîne CI : une enveloppe {ok, data, error}
+# Sortie JSON pour une chaîne CI : une enveloppe {ok, data, error}
 sprezzature-accessibility-lint --json public/index.html
 
 # Ignorer deux règles
