@@ -88,7 +88,7 @@ sys.path.insert(0, str(_PathHelper(__file__).resolve().parent))
 # `pip install` just created should not answer a stack trace. Caught here and
 # turned into the one line the message already carries.
 try:
-    from _click import run_command, sprezzature_command  # noqa: E402
+    from _click import sprezzature_command  # noqa: E402
 except ImportError as exc:  # pragma: no cover - exercised by a bare install
     # Bound to a second name on purpose: Python deletes the `as` name when
     # the except block ends, so a closure over `exc` would raise
@@ -168,11 +168,12 @@ else:
         if not served:
             return None
         chosen = server.pick_model(model, served)
-        print(f"→ OpenAI-compatible server at {url} lists: {', '.join(served)}")
+        print(f"→ OpenAI-compatible server at {url} lists: {', '.join(served)}", file=sys.stderr)
         if chosen not in served:
             print(
                 f"→ None of them is {model}. Name the vision model to use:\n"
-                f"    export BEST_LLM_VISION=<one of the ids above>"
+                f"    export BEST_LLM_VISION=<one of the ids above>",
+                file=sys.stderr,
             )
             return 1
         print(f"→ The drafter will use: {chosen}")
@@ -198,7 +199,12 @@ else:
             The completed process. The caller is responsible for checking
             ``returncode`` unless ``check=True`` was passed.
         """
-        print(f"  $ {' '.join(cmd)}")
+        print(f"  $ {' '.join(cmd)}", file=sys.stderr)
+        # What an installer prints is progress, so it goes where ours goes:
+        # stdout carries the result alone (lot 7). File descriptor 2, not
+        # sys.stderr, which has no descriptor under a test's capture.
+        if "capture_output" not in kw:
+            kw.setdefault("stdout", 2)
         return subprocess.run(cmd, **kw)
 
 
@@ -237,11 +243,11 @@ else:
             When no installer is available on the host.
         """
         if has("ollama"):
-            print("→ Ollama already installed.")
+            print("→ Ollama already installed.", file=sys.stderr)
             return
 
         system: str = platform.system()
-        print(f"→ Installing Ollama on {system}…")
+        print(f"→ Installing Ollama on {system}…", file=sys.stderr)
 
         if system == "Darwin":
             if has("brew"):
@@ -262,7 +268,7 @@ else:
             # never visible to the user.
             with urllib.request.urlopen("https://ollama.com/install.sh", timeout=30) as resp:
                 installer: str = resp.read().decode("utf-8")
-            proc = subprocess.run(["sh"], input=installer, text=True)
+            proc = subprocess.run(["sh"], input=installer, text=True, stdout=2)
             if proc.returncode != 0:
                 sys.exit(f"Linux installer failed with exit code {proc.returncode}.")
         elif system == "Windows":
@@ -317,7 +323,7 @@ else:
         if daemon_up():
             return
 
-        print("→ Starting the Ollama daemon in the background…")
+        print("→ Starting the Ollama daemon in the background…", file=sys.stderr)
         # ``start_new_session=True`` detaches the daemon from the installer's
         # process group so closing this terminal does not kill the daemon.
         subprocess.Popen(
@@ -358,11 +364,11 @@ else:
             line.split()[0] for line in listing.splitlines()[1:] if line.strip()
         ]
         if tag in installed:
-            print(f"→ {tag} already present.")
+            print(f"→ {tag} already present.", file=sys.stderr)
             return
 
-        print(f"→ Pulling {tag}…")
-        proc = subprocess.run(["ollama", "pull", tag])
+        print(f"→ Pulling {tag}…", file=sys.stderr)
+        proc = subprocess.run(["ollama", "pull", tag], stdout=2)
         if proc.returncode == 0:
             return
 
@@ -433,9 +439,9 @@ else:
                 file=sys.stderr,
             )
             return 1
-        print(f"→ Platform: {platform.system()} {platform.machine()}")
-        print(f"→ Server address: {url}")
-        print(f"→ Vision model asked for: {model}")
+        print(f"→ Platform: {platform.system()} {platform.machine()}", file=sys.stderr)
+        print(f"→ Server address: {url}", file=sys.stderr)
+        print(f"→ Vision model asked for: {model}", file=sys.stderr)
 
         status = check_server(url, model)
         if status is None and with_ollama:
@@ -457,8 +463,8 @@ else:
         if status:
             return status
 
-        print("\n→ Ready. Test with:")
-        print("    sprezzature-accessibility-alt /path/to/image.jpg")
+        print("\n→ Ready. Test with:", file=sys.stderr)
+        print("    sprezzature-accessibility-alt /path/to/image.jpg", file=sys.stderr)
         return 0
 
 
@@ -476,9 +482,13 @@ else:
         -------
         int
             Process exit code. ``0`` on success; other return paths exit via
-            :func:`sys.exit` with a context-specific code.
+            :func:`sys.exit` with a context-specific code. A failure from
+            outside the code (a network or file error) is one line on stderr
+            and exit 1.
         """
-        return run_command(_cli, argv)
+        from sprezzature_accessibility._contract import run as run_contract
+
+        return run_contract(_cli, argv)
 
 
     if __name__ == "__main__":

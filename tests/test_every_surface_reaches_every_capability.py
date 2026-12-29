@@ -78,9 +78,10 @@ def test_the_command_line_lists_the_rules_the_api_lists(capsys) -> None:
 def test_the_json_report_carries_the_severity(tmp_path: Path, capsys) -> None:
     page = tmp_path / "p.html"
     page.write_text(PAGE)
-    main(["--format", "json", str(page)])
-    report = json.loads(capsys.readouterr().out)
-    rows = report["files"][0]["findings"]
+    main(["--json", str(page)])
+    envelope = json.loads(capsys.readouterr().out)
+    assert envelope["ok"] is True and envelope["error"] is None
+    rows = envelope["data"]["files"][0]["findings"]
     assert rows and all(r["severity"] == severity(r["rule"]) for r in rows)
 
 

@@ -30,25 +30,33 @@ JSON (JavaScript Object Notation) is plain text in named fields that a script ca
 read.
 
 ```bash
-sprezzature-accessibility-lint --format json public/index.html | jq '.findings_total'
+sprezzature-accessibility-lint --json public/index.html | jq '.data.findings_total'
 ```
 
-That prints `2`. The full document, without the jq filter:
+That prints `2`. Without the jq filter, the whole document is one envelope.
+Its `ok` field says that the lint ran. The findings sit in `data`.
 
 ```json
 {
-  "findings_total": 2,
-  "files": [
-    {
-      "file": "public/index.html",
-      "findings": [
-        {"rule": "img-missing-alt", "line": 14, "message": "..."},
-        {"rule": "a-empty", "line": 27, "message": "..."}
-      ]
-    }
-  ]
+  "ok": true,
+  "data": {
+    "findings_total": 2,
+    "files": [
+      {
+        "file": "public/index.html",
+        "findings": [
+          {"rule": "img-missing-alt", "line": 14, "severity": "error", "message": "..."},
+          {"rule": "a-empty", "line": 27, "severity": "error", "message": "..."}
+        ]
+      }
+    ]
+  },
+  "error": null
 }
 ```
+
+A lint that could not run (an unreadable file) prints `"ok": false` with the
+error in `error`, one `Error:` line on stderr, then exits 2.
 
 ## Ignore specific rules
 

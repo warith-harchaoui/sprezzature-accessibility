@@ -95,7 +95,10 @@ second pass.
 - Text and JSON output, composable with jq or any CI parser.
 - Exit code 1 on any finding, 0 on a clean run, 2 on a usage error such as a path
   that does not exist, a directory holding no `.html`, `.htm` or `.xhtml` file, or
-  an `--ignore` id that is not a rule. Usable as a pre-commit gate.
+  an `--ignore` id that is not a rule. A file the lint cannot read also exits 2,
+  in one `Error:` line on stderr. Usable as a pre-commit gate.
+- `--json` prints one envelope, `{"ok": true, "data": {...}, "error": null}`,
+  with the findings in `data`. Since 1.8.0, `--format json` is refused.
 - A page saved as UTF-16 or UTF-32 is read by its byte-order mark, and a fix
   writes it back in the same encoding.
 - Python 3.10 or later. The lint path imports the standard library only, plus
@@ -169,8 +172,8 @@ sprezzature-accessibility-lint public/index.html
 # Lint a directory recursively, exit 1 on any finding
 sprezzature-accessibility-lint public/
 
-# JSON output for CI pipeline consumption
-sprezzature-accessibility-lint --format json public/index.html
+# JSON output for CI pipeline consumption: one envelope {ok, data, error}
+sprezzature-accessibility-lint --json public/index.html
 
 # Suppress two rules
 sprezzature-accessibility-lint --ignore heading-skip,motion-no-reduce-guard public/

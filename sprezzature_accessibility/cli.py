@@ -27,6 +27,7 @@ import sys
 
 import click
 
+from sprezzature_accessibility import _envelope
 from sprezzature_accessibility._skill import skill_command
 from sprezzature_accessibility._tools import TOOLS, broken_install_message
 
@@ -48,7 +49,16 @@ broken install, not a missing extra.
 """
 
 
+class _Group(_envelope.Group):
+    """The front door: one JSON envelope, one error line (see _envelope)."""
+
+    # lint answers clean (0) or faults found (1); a lint that could not run
+    # exits 2, as grep does.
+    exit_codes_on_failure = {"lint": 2}
+
+
 @click.group(
+    cls=_Group,
     context_settings={"help_option_names": ["-h", "--help"]},
     epilog=_EPILOG,
     help=(

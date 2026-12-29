@@ -2,9 +2,40 @@
 
 All notable changes to sprezzature-accessibility are documented here.
 
-## [Unreleased]
+## [1.8.0] — 2026-12-29
+
+### Changed (breaking)
+
+The command-line contract of the suite (lot 7, decided on 2026-12-28) now
+holds for every command here. stdout carries the result alone. JSON is one
+envelope, `{"ok": true, "data": <result>, "error": null}`, asked for with
+`--json`.
+
+- `sprezzature-accessibility-lint --format json` → `--json`. The report moves
+  into `data`: `.findings_total` becomes `.data.findings_total`, with the
+  `--fix` report shaped the same way. `ok` stays `true` when the lint finds
+  faults, since the lint did its job; the exit code still says 1.
+  `--format json` now fails with a message that names `--json`; `--format text`
+  still works.
+- A file the lint cannot read exits 2 with one `Error: <type>: <message>` line
+  on stderr, where it printed a traceback before. With `--json`, stdout holds
+  `{"ok": false, "data": null, "error": {"type": ..., "message": ...}}`. The
+  gate answers as grep does: 0 clean, 1 faults found, 2 could not run.
+- `sprezzature-accessibility-install-alt` writes its progress (`→ …` lines,
+  the commands it runs, the output of the Ollama installer) to stderr. stdout
+  keeps the one result line, the model the drafter will use.
+- A failure from outside the code (a file, the network, the input) prints one
+  `Error:` line and exits 1 in `sprezzature-accessibility-reading`,
+  `sprezzature-accessibility-alt` and `sprezzature-accessibility-install-alt`.
+  Ctrl-C exits 130. Any other exception keeps its traceback, since it is a bug.
 
 ### Added
+
+- `sprezzature_accessibility/_envelope.py`, the envelope module shared by the
+  suite, copied byte for byte. `sprezzature_accessibility/_contract.py` holds
+  the two parts the group class does not cover: a command that is not a group
+  and the refusal of `--format json`. `tests/test_cli_contract.py` guards the
+  contract.
 
 - **Rules from the Vercel Web Interface Guidelines** (snapshot pinned by
   SHA-256 `d246b026…`). A read of the source decides each of these guidelines:

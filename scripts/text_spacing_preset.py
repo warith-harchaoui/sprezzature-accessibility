@@ -94,7 +94,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import click  # noqa: E402
-from _click import run_command, sprezzature_command  # noqa: E402
+from _click import sprezzature_command  # noqa: E402
 from lint_a11y import BODY_TEXT_TAGS  # noqa: E402
 
 #: Paragraph-like block elements that get the "spacing following
@@ -424,9 +424,12 @@ def main(argv: list[str] | None = None) -> int:
     Returns
     -------
     int
-        ``0`` on success, ``2`` on a usage error.
+        ``0`` on success, ``2`` on a usage error, ``1`` when the CSS file
+        cannot be written.
     """
-    return run_command(_cli, argv)
+    from sprezzature_accessibility._contract import run
+
+    return run(_cli, argv)
 
 
 if __name__ == "__main__":

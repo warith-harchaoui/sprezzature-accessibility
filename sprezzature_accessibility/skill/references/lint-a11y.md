@@ -24,8 +24,8 @@ sprezzature-accessibility-lint public/index.html
 # A whole tree
 sprezzature-accessibility-lint public/
 
-# JSON output for CI
-sprezzature-accessibility-lint --format json public/index.html
+# JSON output for CI: one envelope {ok, data, error}, findings in data
+sprezzature-accessibility-lint --json public/index.html
 
 # Skip a couple of rules
 sprezzature-accessibility-lint --ignore heading-skip,motion-no-reduce-guard public/
@@ -34,7 +34,7 @@ sprezzature-accessibility-lint --ignore heading-skip,motion-no-reduce-guard publ
 sprezzature-accessibility-lint --fix --dry-run public/
 ```
 
-Exit code is `0` when no findings, `1` when any finding is present, `2` on a usage error such as a path that does not exist, a directory with no `.html`, `.htm` or `.xhtml` file, or an `--ignore` id that is not a rule. `--list-rules` prints every id with its severity. A page saved as UTF-16 or UTF-32 is read by its byte-order mark. Pipe-friendly for CI.
+Exit code is `0` when no findings, `1` when any finding is present, `2` on a usage error such as a path that does not exist, a directory with no `.html`, `.htm` or `.xhtml` file, or an `--ignore` id that is not a rule, or a file the lint cannot read (one `Error:` line on stderr; with `--json`, an envelope whose `ok` is false). `--list-rules` prints every id with its severity. A page saved as UTF-16 or UTF-32 is read by its byte-order mark. Pipe-friendly for CI.
 
 ## Rules
 
@@ -105,8 +105,8 @@ Three escape valves:
 # .github/workflows/a11y.yml
 - name: A11y lint
   run: |
-    sprezzature-accessibility-lint --format json public/ > a11y-report.json
-    python3 -c "import json,sys; d=json.load(open('a11y-report.json')); sys.exit(1 if d['findings_total'] else 0)"
+    sprezzature-accessibility-lint --json public/ > a11y-report.json
+    python3 -c "import json,sys; d=json.load(open('a11y-report.json')); sys.exit(1 if d['data']['findings_total'] else 0)"
 ```
 
 The linter's exit code is also CI-friendly on its own; the JSON dump above is just for an artifact.

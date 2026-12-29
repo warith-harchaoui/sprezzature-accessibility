@@ -52,8 +52,9 @@ class TestInstallOllama:
     def test_no_op_when_already_installed(self, monkeypatch, capsys):
         monkeypatch.setattr(ia, "has", lambda c: c == "ollama")
         ia.install_ollama()
-        out = capsys.readouterr().out
-        assert "already installed" in out
+        captured = capsys.readouterr()
+        assert "already installed" in captured.err
+        assert captured.out == ""
 
     def test_darwin_uses_brew_when_present(self, monkeypatch):
         # Pretend ollama is missing but brew is on PATH.

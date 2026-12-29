@@ -29,11 +29,10 @@ from pathlib import Path
 # Click is a base dependency since 2026-10-25, when the argparse twin of this
 # command was removed, so this import needs no guard.
 import click
-from sprezzature_accessibility_scripts._click import (
-    run_command,
-    sprezzature_command,
-)
+from sprezzature_accessibility_scripts._click import sprezzature_command
 from sprezzature_accessibility_scripts.alt_from_ollama import run
+
+from sprezzature_accessibility import _contract
 
 
 @sprezzature_command(
@@ -186,7 +185,7 @@ def main(argv: list[str] | None = None) -> int:
         (server unreachable / HTTP error or a usage error), ``1`` when the
         model client is missing from the install.
     """
-    return run_command(_cli, argv)
+    return _contract.run(_cli, argv)
 
 
 if __name__ == "__main__":

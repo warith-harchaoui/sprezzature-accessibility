@@ -87,7 +87,7 @@ Rule catalogue
 
 Output
 ------
-Plain-text report by default; use ``--format json`` for machine consumption.
+Plain-text report by default; use ``--json`` for one JSON envelope ``{ok, data, error}``.
 Exit code ``1`` on any finding (unless ``--ignore`` covers it), ``2`` on a
 usage error such as a path that does not exist, ``0`` otherwise. The script can be pointed at a single file or a directory.
 
@@ -102,7 +102,7 @@ Usage
     python lint_a11y.py public/
 
     # JSON output for CI
-    python lint_a11y.py --format json public/index.html
+    python lint_a11y.py --json public/index.html
 
     # Suppress two rules
     python lint_a11y.py --ignore heading-skip,motion-no-reduce-guard public/
@@ -123,7 +123,6 @@ Author
 
 from __future__ import annotations
 
-import json
 import re
 import sys
 from pathlib import Path as _PathHelper
@@ -3358,6 +3357,9 @@ def _build_cli() -> Any:
     import click
     from _click import sprezzature_command
 
+    from sprezzature_accessibility._contract import FormatChoice
+    from sprezzature_accessibility._envelope import emit
+
     def _list_rules(ctx: click.Context, _param: click.Parameter, value: bool) -> None:
         """Print every rule id with its severity, then stop (``--list-rules``)."""
         if not value or ctx.resilient_parsing:
@@ -3375,7 +3377,7 @@ def _build_cli() -> Any:
         # single paragraph otherwise.
         epilog="\b\nExamples:\n"
         "  sprezzature-accessibility-lint public/index.html\n"
-        "  sprezzature-accessibility-lint --format json public/\n"
+        "  sprezzature-accessibility-lint --json public/\n"
         "  sprezzature-accessibility-lint --ignore img-missing-alt,a-missing-href dist/\n",
     )
     # ``exists=True``: a path with a typo in it used to print "No HTML files
@@ -3392,12 +3394,20 @@ def _build_cli() -> Any:
             "line, and exit. The names --ignore accepts; GET /v1/rules over HTTP."
         ),
     )
+    # JSON is --json since lot 7 (2026-12-28); --format stays for the text
+    # report and names --json when asked for json.
     @click.option(
         "--format",
         "format_",
-        type=click.Choice(["text", "json"]),
+        type=FormatChoice(["text"]),
         default="text",
-        help="Output format. Default: text.",
+        help="Output format of the report. Default: text. JSON is --json.",
+    )
+    @click.option(
+        "--json",
+        "as_json",
+        is_flag=True,
+        help="Print one JSON envelope {ok, data, error} instead of the text report.",
     )
     @click.option(
         "--ignore",
@@ -3456,6 +3466,7 @@ def _build_cli() -> Any:
     def _cli(
         target: Path,
         format_: str,
+        as_json: bool,
         ignore: str,
         fix: bool,
         fix_alt: bool,
@@ -3467,7 +3478,7 @@ def _build_cli() -> Any:
         # built them; click hands them over as keyword arguments instead.
         args = SimpleNamespace(
             target=target,
-            format=format_,
+            format="json" if as_json else format_,
             ignore=ignore,
             fix=fix,
             fix_alt=fix_alt,
@@ -3545,7 +3556,7 @@ def _build_cli() -> Any:
                     f"{len(remaining)} remaining.\n"
                 )
             if args.format == "json":
-                json.dump(
+                emit(
                     {
                         "applied": total_applied,
                         "skipped": total_skipped,
@@ -3555,10 +3566,8 @@ def _build_cli() -> Any:
                              "severity": severity(f.rule), "message": f.message}
                             for f in total_remaining
                         ],
-                    },
-                    sys.stdout, indent=2, ensure_ascii=False,
+                    }
                 )
-                sys.stdout.write("\n")
             else:
                 if total_remaining:
                     print(
@@ -3598,9 +3607,7 @@ def _build_cli() -> Any:
             })
 
         if args.format == "json":
-            json.dump({"findings_total": total, "files": report},
-                      sys.stdout, indent=2, ensure_ascii=False)
-            sys.stdout.write("\n")
+            emit({"findings_total": total, "files": report})
         else:
             print()
             if total == 0:
@@ -3625,11 +3632,12 @@ def main(argv: list[str] | None = None) -> int:
     Returns
     -------
     int
-        ``0`` on no findings, ``1`` on any finding, ``2`` on a usage error.
+        ``0`` on no findings, ``1`` on any finding, ``2`` on a usage error
+        or a failure (an unreadable file), as grep answers.
     """
-    from _click import run_command
+    from sprezzature_accessibility._contract import run
 
-    return run_command(_build_cli(), argv)
+    return run(_build_cli(), argv, exit_code_on_failure=2)
 
 
 if __name__ == "__main__":

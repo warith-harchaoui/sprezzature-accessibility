@@ -111,7 +111,10 @@ réel.
 - Code de sortie 1 sur tout constat, 0 si la page est propre, 2 sur une erreur
   d'usage, comme un chemin qui n'existe pas, un répertoire sans fichier `.html`,
   `.htm` ni `.xhtml`, ou un identifiant passé à `--ignore` qui n'est pas une
-  règle. Utilisable comme porte de pré-commit.
+  règle. Un fichier illisible sort aussi en 2, sur une seule ligne `Error:` dans
+  stderr. Utilisable comme porte de pré-commit.
+- `--json` imprime une enveloppe, `{"ok": true, "data": {...}, "error": null}`,
+  qui range les constats dans `data`. Depuis la 1.8.0, `--format json` est refusé.
 - Une page enregistrée en UTF-16 ou en UTF-32 est lue d'après sa marque d'ordre
   des octets (BOM, *byte-order mark*), et une correction la réécrit dans le même
   encodage.
@@ -184,8 +187,8 @@ sprezzature-accessibility-lint public/index.html
 # Lint récursif d'un répertoire, sortie 1 sur tout constat
 sprezzature-accessibility-lint public/
 
-# Sortie JSON pour une chaîne CI
-sprezzature-accessibility-lint --format json public/index.html
+# Sortie JSON pour une chaîne CI : une enveloppe {ok, data, error}
+sprezzature-accessibility-lint --json public/index.html
 
 # Ignorer deux règles
 sprezzature-accessibility-lint --ignore heading-skip,motion-no-reduce-guard public/

@@ -202,4 +202,4 @@ def test_several_models_and_none_named_asks_for_one(
     monkeypatch.setattr(requests, "get", lambda url, **kw: _listing("a", "b"))
     assert ia.main([]) == 1
     assert installer == []
-    assert "BEST_LLM_VISION" in capsys.readouterr().out
+    assert "BEST_LLM_VISION" in capsys.readouterr().err
