@@ -31,11 +31,19 @@ envelope, `{"ok": true, "data": <result>, "error": null}`, asked for with
 
 ### Added
 
-- `sprezzature_accessibility/_envelope.py`, the envelope module shared by the
-  suite, copied byte for byte. `sprezzature_accessibility/_contract.py` holds
-  the two parts the group class does not cover: a command that is not a group
-  and the refusal of `--format json`. `tests/test_cli_contract.py` guards the
-  contract.
+- The envelope comes from `os_helper.envelope`, shared by the whole suite
+  since os-helper 4.4.0, now a declared dependency at that floor.
+  `sprezzature_accessibility/_contract.py` runs a command that is not a group
+  under the same rules through the public `envelope.fail`. `FormatChoice` in
+  `scripts/_click.py`, the suite's shared copy, refuses `--format json`.
+  `tests/test_cli_contract.py` guards the contract; one of its tests checks
+  that importing the command line loads neither `requests` nor `yaml`.
+- Floors only, never a ceiling (suite rule, 2026-12-29). The caps are gone from
+  `pyproject.toml`, `requirements-dev.txt` and
+  `scripts/requirements-alt-text.txt`. `mcp<2.0` stays, measured that day:
+  fastapi-mcp 0.4.0 crashes on mcp 2.4.1, which also pulls cryptography 51,
+  with no wheel for macOS x86_64. `tests/test_floors_only.py` refuses any
+  other ceiling.
 
 - **Rules from the Vercel Web Interface Guidelines** (snapshot pinned by
   SHA-256 `d246b026…`). A read of the source decides each of these guidelines:

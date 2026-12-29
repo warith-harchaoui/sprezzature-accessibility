@@ -16,14 +16,16 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import click
 import lint_a11y
 import pytest
 import text_spacing_preset
+from os_helper import envelope as _envelope
 
-from sprezzature_accessibility import _envelope
 from sprezzature_accessibility.cli import main as front_door
 
 REPO = Path(__file__).resolve().parents[1]
@@ -131,3 +133,19 @@ def test_no_command_offers_json_as_a_format_choice() -> None:
     sources = [*REPO.glob("sprezzature_accessibility/**/*.py"), *REPO.glob("scripts/*.py")]
     offending += [str(p) for p in sources if pattern.search(p.read_text(encoding="utf-8"))]
     assert offending == []
+
+
+def test_the_envelope_comes_from_os_helper_and_stays_light() -> None:
+    """No copy of the envelope is left, and the CLI imports pull neither requests nor yaml."""
+    assert not (REPO / "sprezzature_accessibility" / "_envelope.py").exists()
+    probe = (
+        "import sys\n"
+        "import sprezzature_accessibility.cli, sprezzature_accessibility._contract\n"
+        "heavy = sorted(m for m in sys.modules if m.split('.')[0] in ('requests', 'yaml'))\n"
+        "print('os_helper.envelope' in sys.modules, heavy)\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", probe], cwd=REPO, capture_output=True, text=True, check=False
+    )
+    assert done.returncode == 0, done.stderr[-2000:]
+    assert done.stdout.strip() == "True []"

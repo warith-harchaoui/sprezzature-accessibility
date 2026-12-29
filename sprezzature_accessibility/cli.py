@@ -26,8 +26,8 @@ import importlib
 import sys
 
 import click
+from os_helper import envelope
 
-from sprezzature_accessibility import _envelope
 from sprezzature_accessibility._skill import skill_command
 from sprezzature_accessibility._tools import TOOLS, broken_install_message
 
@@ -49,8 +49,8 @@ broken install, not a missing extra.
 """
 
 
-class _Group(_envelope.Group):
-    """The front door: one JSON envelope, one error line (see _envelope)."""
+class _Group(envelope.Group):
+    """The front door: one JSON envelope, one error line (see os_helper.envelope)."""
 
     # lint answers clean (0) or faults found (1); a lint that could not run
     # exits 2, as grep does.

@@ -3355,10 +3355,8 @@ def _build_cli() -> Any:
     only the standard library, and only the command line needs click.
     """
     import click
-    from _click import sprezzature_command
-
-    from sprezzature_accessibility._contract import FormatChoice
-    from sprezzature_accessibility._envelope import emit
+    from _click import FormatChoice, sprezzature_command
+    from os_helper.envelope import emit
 
     def _list_rules(ctx: click.Context, _param: click.Parameter, value: bool) -> None:
         """Print every rule id with its severity, then stop (``--list-rules``)."""

@@ -143,6 +143,24 @@ class SprezzatureCommand(click.Command):
         formatter.write_usage(ctx.command_path, " ".join(["[--help]"] + pieces))
 
 
+class FormatChoice(click.Choice):
+    """``--format`` for the formats that are not JSON; ``json`` names ``--json``.
+
+    The suite's command-line contract (lot 7, 2026-12-28) asks for JSON with
+    ``--json`` alone. A script keeps ``--format`` for its other formats and
+    takes this type, so that ``--format json`` fails with the flag to use.
+    It lives here, not in the package's ``_contract.py``: a script that
+    imported its package at module level would close an import cycle, since
+    the package re-exports the scripts.
+    """
+
+    def convert(self, value: Any, param: click.Parameter | None, ctx: click.Context | None) -> Any:
+        """Refuse ``json`` with the flag that replaced it, then convert as a Choice."""
+        if isinstance(value, str) and value.lower() == "json":
+            self.fail("JSON is asked for with --json, not --format json.", param, ctx)
+        return super().convert(value, param, ctx)
+
+
 def _star_line() -> str:
     """The one-line invitation to star the repository, or ``""`` when unknown."""
     distribution = _distribution()
