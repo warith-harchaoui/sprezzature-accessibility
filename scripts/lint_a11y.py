@@ -3264,7 +3264,7 @@ def lint_html(html: str, ignored: set[str] | None = None) -> list[Finding]:
 
     Examples
     --------
-    >>> [f.rule for f in lint_html('<img src="a.png">')]
+    >>> [f.rule for f in lint_html('<img src="a.png" width="8" height="8">')]
     ['img-missing-alt']
     """
     ignored = ignored or set()
