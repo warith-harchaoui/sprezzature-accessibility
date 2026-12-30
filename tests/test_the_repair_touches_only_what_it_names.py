@@ -255,8 +255,10 @@ def test_the_command_line_says_the_image_is_missing(tmp_path: Path, capsys) -> N
     assert "Traceback" not in captured.err
 
 
-def test_the_api_answers_404_for_a_url_that_does_not_answer() -> None:
-    # Port 1 on the loopback refuses at once: no network, no model.
+def test_the_api_answers_404_for_a_url_that_does_not_answer(monkeypatch) -> None:
+    # Port 1 on the loopback refuses at once: no network, no model. The
+    # loopback is a private host, which /v1/alt refuses unless told otherwise.
+    monkeypatch.setenv("SPREZZATURE_ALT_ALLOW_PRIVATE_URLS", "1")
     response = TestClient(api.app).post(
         "/v1/alt", json={"src": "http://127.0.0.1:1/a.png", "lang": "en"}
     )

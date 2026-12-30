@@ -26,9 +26,11 @@ anything that can reach the API can then reach whatever the API can reach,
 including a cloud metadata endpoint or an internal host. The caller fetches
 its own markup and posts it; the linter stays a pure function of its input.
 
-``POST /v1/alt`` is the exception and has no such protection: its ``src`` is a
-path this server opens or an ``http(s)`` URL it fetches. Keep the port on a
-trusted network.
+``POST /v1/alt`` is the exception: its ``src`` is a path this server opens or
+an ``http(s)`` URL it fetches. A path must resolve under ``SPREZZATURE_ALT_ROOT``
+(else the working directory) and a URL on a private, loopback or link-local
+host is refused unless ``SPREZZATURE_ALT_ALLOW_PRIVATE_URLS=1``; see
+``_alt_source`` for the two gaps left. Keep the port on a trusted network.
 
 FastAPI and uvicorn are base dependencies since 2026-11-01, so there
 is no extra to ask for::
@@ -88,6 +90,7 @@ from lint_a11y import ALL_RULES, fix_html, lint_html, severity, unknown_rules  #
 from text_spacing_preset import DEFAULT_MEASURE_CH, build_preset  # noqa: E402
 
 from . import __version__ as _VERSION  # noqa: E402
+from ._alt_source import SourceRefused, SourceUnreachable, checked_source  # noqa: E402
 
 app = FastAPI(
     title="sprezzature Accessibility API",
@@ -496,7 +499,8 @@ def draft_alt_text(request: AltRequest) -> AltResponse:
         because the failure is upstream of this process, and the fix is to
         start the model server rather than to retry here. ``404`` when the image
         cannot be read, as a file or as a URL; ``413`` when it is larger
-        than the drafter reads (64 MB).
+        than the drafter reads (64 MB). ``403`` when ``src`` is a path
+        outside the root or a URL on a non-public host (see ``_alt_source``).
     """
     if not _ALT_READY:
         raise HTTPException(
@@ -511,10 +515,21 @@ def draft_alt_text(request: AltRequest) -> AltResponse:
                 "crash at import."
             ),
         )
+    # The drafter opens any path and fetches any URL, which the command line
+    # wants. Over HTTP the caller is whoever reaches the port, so the source
+    # is checked first: a path under the root, a URL on a public host.
+    src = request.src
+    if request.kind != "decorative":
+        try:
+            src = checked_source(request.src)
+        except SourceRefused as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except SourceUnreachable as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
     language = request.lang or detect_lang()
     try:
         alt = describe(
-            request.src,
+            src,
             kind=request.kind,
             lang=language,
             context=request.context,
@@ -528,7 +543,7 @@ def draft_alt_text(request: AltRequest) -> AltResponse:
         # attribute nobody re-reads, which is where the bias earns its place.
         long_text = (
             describe_long(
-                request.src,
+                src,
                 kind=request.kind,
                 lang=language,
                 context=request.context,
