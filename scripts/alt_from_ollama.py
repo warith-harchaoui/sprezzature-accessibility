@@ -351,6 +351,10 @@ CACHE_MAX_ENTRIES: int = 20_000
 # for it in a pre-commit hook. ``tests/test_the_lint_stays_out_of_the_extra.py``
 # is the guard that says so out loud.
 
+class EmptyDraft(RuntimeError):
+    """The model answered, and nothing was left once the reply was cleaned."""
+
+
 def _cache_key(image_bytes: bytes, kind: str, lang: str, context: str, model: str) -> str:
     """
     Compute a 32-character cache key from the inputs that affect the output.
@@ -975,7 +979,8 @@ def describe(
     -------
     str
         Post-processed alt text, ``≤ MAX_CHARS`` characters. Empty string
-        when ``kind == "decorative"``.
+        when ``kind == "decorative"``, or when the reply held no alt text; an
+        empty reply is never cached, so the next run asks again.
 
     Raises
     ------
@@ -1015,9 +1020,19 @@ def describe(
     def work() -> str:
         """The expensive half, inside the claim so it runs once per key."""
         prompt = prompt_for(kind, lang, context) + vocab_suffix
-        return post_process(_chat_or_exit(prompt, data, model), lang)
+        draft = post_process(_chat_or_exit(prompt, data, model), lang)
+        if not draft:
+            # Raised inside the claim so nothing is stored: an empty draft
+            # cached as a success came back empty on every later run.
+            raise EmptyDraft("the model's reply held no alt text")
+        return draft
 
-    return _run_once(key, work)
+    try:
+        return _run_once(key, work)
+    except EmptyDraft:
+        # Callers already read "" as "nothing to write"; only the cache had
+        # to stop keeping it.
+        return ""
 
 
 # ── CLI ─────────────────────────────────────────────────────────────────────

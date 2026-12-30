@@ -570,4 +570,12 @@ def draft_alt_text(request: AltRequest) -> AltResponse:
             raise HTTPException(status_code=413, detail=str(exc)) from exc
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
+    if not alt and request.kind != "decorative":
+        # Only a decorative image has an empty alt by design. For any other
+        # kind the model answered with nothing usable, upstream of here.
+        raise HTTPException(
+            status_code=502,
+            detail="the vision model replied with no usable alt text; retry, "
+            "or send a context hint naming what the image shows",
+        )
     return AltResponse(alt=alt, long=long_text, lang=language, kind=request.kind)
