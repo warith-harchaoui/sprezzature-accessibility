@@ -164,20 +164,19 @@ class TestPostProcess:
 
 class TestCacheKey:
     def test_deterministic_for_same_inputs(self):
-        k1 = alt._cache_key(b"img-bytes", "informative", "en", "ctx", "model:tag")
-        k2 = alt._cache_key(b"img-bytes", "informative", "en", "ctx", "model:tag")
+        k1 = alt._cache_key(b"img-bytes", "the prompt", "en", "model:tag")
+        k2 = alt._cache_key(b"img-bytes", "the prompt", "en", "model:tag")
         assert k1 == k2
         assert len(k1) == 32
 
     @pytest.mark.parametrize("attr,value", [
-        ("kind", "functional"),
+        ("prompt", "another prompt"),
         ("lang", "fr"),
-        ("context", "different"),
         ("model", "other:tag"),
     ])
     def test_key_changes_with_any_input(self, attr, value):
-        base = dict(image_bytes=b"img-bytes", kind="informative", lang="en",
-                    context="ctx", model="model:tag")
+        base = dict(image_bytes=b"img-bytes", prompt="the prompt", lang="en",
+                    model="model:tag")
         modified = dict(base)
         modified[attr] = value
         assert alt._cache_key(**base) != alt._cache_key(**modified)
@@ -191,8 +190,8 @@ class TestCacheKeyHashesTheBytesNotThePath:
         yesterday's picture the first time somebody re-exports ``hero.jpg``,
         and is silent about it. This one is keyed on the bytes actually sent.
         """
-        before = alt._cache_key(b"\x89PNG-one", "informative", "en", "", "m:tag")
-        after = alt._cache_key(b"\x89PNG-two", "informative", "en", "", "m:tag")
+        before = alt._cache_key(b"\x89PNG-one", "the prompt", "en", "m:tag")
+        after = alt._cache_key(b"\x89PNG-two", "the prompt", "en", "m:tag")
         assert before != after
 
 

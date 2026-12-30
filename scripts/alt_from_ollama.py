@@ -355,24 +355,25 @@ class EmptyDraft(RuntimeError):
     """The model answered, and nothing was left once the reply was cleaned."""
 
 
-def _cache_key(image_bytes: bytes, kind: str, lang: str, context: str, model: str) -> str:
+def _cache_key(image_bytes: bytes, prompt: str, lang: str, model: str) -> str:
     """
     Compute a 32-character cache key from the inputs that affect the output.
 
-    The key incorporates the *post-resize* image bytes, the purpose category,
-    the output language, any context hint, and the model tag. A change to
-    any of these invalidates the cache entry.
+    The key incorporates the *post-resize* image bytes, the full prompt text
+    sent to the model, the output language and the model tag. Hashing the
+    prompt itself rather than its parts (purpose, context, vocabulary) means
+    an edited prompt template is a new question, not yesterday's answer. The
+    language is hashed too because :func:`post_process` reads it after the
+    model has replied.
 
     Parameters
     ----------
     image_bytes : bytes
         Raw bytes of the (possibly downscaled) image actually sent to the model.
-    kind : str
-        W3C purpose category (``informative``, ``functional``, …).
+    prompt : str
+        The exact prompt text sent with the image.
     lang : str
         Two-letter language code (``en``, ``fr``, …).
-    context : str
-        Page-context hint passed via ``--context``.
     model : str
         Model id, e.g. ``mistral-5-nano``.
 
@@ -385,7 +386,7 @@ def _cache_key(image_bytes: bytes, kind: str, lang: str, context: str, model: st
     h.update(image_bytes)
     # NUL separator keeps the concatenation of textual parameters unambiguous.
     h.update(b"\x00")
-    h.update(f"{kind}\x00{lang}\x00{context}\x00{model}".encode())
+    h.update(f"{prompt}\x00{lang}\x00{model}".encode())
     return h.hexdigest()[:32]
 
 
@@ -894,15 +895,16 @@ def describe_long(
     model = served_model(model or pick_default_model())
     data: bytes = maybe_resize(load_image_bytes(src), resize)
 
-    # The cache key distinguishes long descriptions from short alt by
-    # appending ``"long"`` to the parameter mix.
-    key = _cache_key(data, f"{kind}:long", lang, context, model)
+    # Keyed on the long prompt itself, which differs from the short one, so
+    # a long description never answers for a short alt or the reverse.
+    prompt = long_prompt_for(kind, lang, context)
+    key = _cache_key(data, prompt, lang, model)
 
     def work() -> str:
         """The expensive half, inside the claim so it runs once per key."""
         # Long descriptions are NOT post-processed by ``post_process`` —
         # that would strip Markdown bullets and clip mid-list.
-        return _chat_or_exit(long_prompt_for(kind, lang, context), data, model).strip()
+        return _chat_or_exit(prompt, data, model).strip()
 
     return _run_once(key, work)
 
@@ -1011,15 +1013,15 @@ def describe(
     # entry (two photos that downscale to the same JPEG hit the same key).
     data: bytes = maybe_resize(load_image_bytes(src), resize)
 
-    # Vocabulary suffix on the prompt — and on the cache key so different
-    # vocab produces a different cached output.
+    # Vocabulary suffix on the prompt, and so on the cache key: the key
+    # hashes the full prompt text sent.
     vocab_suffix: str = compose_vocabulary_hint(vocabulary or [])
+    prompt = prompt_for(kind, lang, context) + vocab_suffix
 
-    key = _cache_key(data, kind, lang, context + vocab_suffix, model)
+    key = _cache_key(data, prompt, lang, model)
 
     def work() -> str:
         """The expensive half, inside the claim so it runs once per key."""
-        prompt = prompt_for(kind, lang, context) + vocab_suffix
         draft = post_process(_chat_or_exit(prompt, data, model), lang)
         if not draft:
             # Raised inside the claim so nothing is stored: an empty draft
