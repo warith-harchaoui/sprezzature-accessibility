@@ -247,9 +247,13 @@ def test_a_page_that_is_not_utf8_stays_readable(tmp_path, drafted) -> None:
 
 
 def test_the_command_line_says_the_image_is_missing(tmp_path: Path, capsys) -> None:
-    with pytest.raises(SystemExit) as stopped:
-        alt_main([str(tmp_path / "missing.png")])
-    assert stopped.value.code == 2
+    # A click error is returned as an exit code, a usage error raised as
+    # SystemExit; the code is what the shell sees either way.
+    try:
+        code = alt_main([str(tmp_path / "missing.png")])
+    except SystemExit as stopped:
+        code = stopped.code
+    assert code == 2
     captured = capsys.readouterr()
     assert "missing.png" in captured.err
     assert "Traceback" not in captured.err

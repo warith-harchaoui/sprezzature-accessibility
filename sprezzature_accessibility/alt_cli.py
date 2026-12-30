@@ -146,10 +146,11 @@ def _cli(
     auto_project: bool,
 ) -> int:
     """Click wrapper. The work is in :func:`run`."""
-    # An unreadable image or document is the caller's input, so a usage error
-    # (exit 2) in one line. It was a traceback and exit 1, the code that means
-    # the model client is missing from the install. A URL's failure is an
-    # OSError too, and the model's own failures never arrive here as one.
+    # An unreadable image or document is the caller's input: one ``Error:``
+    # line, exit 2. It was a traceback and exit 1, the code that means the
+    # model client is missing from the install, then a UsageError, whose
+    # Usage banner blamed the flags for a typo in a path. A URL's failure is
+    # an OSError too, and the model's own failures never arrive here as one.
     try:
         return run(
             src,
@@ -165,7 +166,9 @@ def _cli(
             auto_project=auto_project,
         )
     except OSError as exc:
-        raise click.UsageError(str(exc)) from exc
+        error = click.ClickException(str(exc))
+        error.exit_code = 2
+        raise error from exc
 
 
 def main(argv: list[str] | None = None) -> int:
