@@ -58,8 +58,9 @@ Notes
 -----
 * Python 3.10+. The server check goes through best-engine-ai-helper, a base
   dependency of the package; ``click`` backs the flags; the optional Ollama
-  install / daemon / pull logic is stdlib (``subprocess``, ``urllib``,
-  ``shutil``).
+  install / daemon / pull logic goes through os-helper for the lookups,
+  the probes and the installer download, and through ``subprocess`` where
+  an installer's progress has to reach the terminal.
 * On Linux the official installer is downloaded and piped to ``sh`` via
   an intermediate string, which avoids the standard ``curl | sh`` security
   caveat while still being one command.
@@ -73,13 +74,13 @@ from __future__ import annotations
 
 import os
 import platform
-import shutil
 import subprocess
 import sys
 import time
-import urllib.request
 from pathlib import Path as _PathHelper
 from typing import Any
+
+import os_helper as osh
 
 sys.path.insert(0, str(_PathHelper(__file__).resolve().parent))
 
@@ -220,9 +221,9 @@ else:
         Returns
         -------
         bool
-            ``True`` if ``shutil.which(cmd)`` finds the binary.
+            ``True`` if ``osh.which(cmd)`` finds the binary.
         """
-        return shutil.which(cmd) is not None
+        return osh.which(cmd) is not None
 
 
     # ── Installation steps ─────────────────────────────────────────────────────
@@ -249,7 +250,7 @@ else:
         system: str = platform.system()
         print(f"→ Installing Ollama on {system}…", file=sys.stderr)
 
-        if system == "Darwin":
+        if osh.macos():
             if has("brew"):
                 run(["brew", "install", "ollama"], check=True)
             else:
@@ -259,19 +260,22 @@ else:
                     "Homebrew not found. Install Homebrew (https://brew.sh) then re-run,\n"
                     "or download Ollama directly from https://ollama.com/download."
                 )
-        elif system == "Linux":
+        elif osh.linux():
             if not has("curl"):
                 sys.exit("curl not found. Install curl, then re-run.")
             # Two-step variant of ``curl … | sh``: download the script first into
             # an in-memory string, then feed it to ``sh`` on stdin. That avoids
             # the ``curl | sh`` race window where the bytes piped to ``sh`` are
             # never visible to the user.
-            with urllib.request.urlopen("https://ollama.com/install.sh", timeout=30) as resp:
-                installer: str = resp.read().decode("utf-8")
+            installer: str = (
+                osh.http_request("https://ollama.com/install.sh", timeout=30)
+                .raise_for_status()
+                .text
+            )
             proc = subprocess.run(["sh"], input=installer, text=True, stdout=2)
             if proc.returncode != 0:
                 sys.exit(f"Linux installer failed with exit code {proc.returncode}.")
-        elif system == "Windows":
+        elif osh.windows():
             if has("winget"):
                 run(
                     ["winget", "install", "--id", "Ollama.Ollama", "-e",
@@ -302,13 +306,10 @@ else:
             ``False``.
         """
         try:
-            proc = subprocess.run(
-                ["ollama", "list"],
-                capture_output=True,
-                text=True,
-                timeout=10,
-            )
-            return proc.returncode == 0
+            # ``log=False``: ensure_daemon polls this up to ten times, and the
+            # same command line ten times over says nothing.
+            proc = osh.system(["ollama", "list"], check_exitcode=False, timeout=10, log=False)
+            return proc["code"] == 0
         except (FileNotFoundError, subprocess.TimeoutExpired):
             return False
 
@@ -355,9 +356,9 @@ else:
             When the pull fails. The error message names the override env var
             so the user can retry with a different tag.
         """
-        listing: str = subprocess.run(
-            ["ollama", "list"], capture_output=True, text=True, timeout=10,
-        ).stdout
+        listing: str = osh.system(
+            ["ollama", "list"], check_exitcode=False, timeout=10, log=False,
+        )["out"]
         # ``ollama list`` prints a header line; skip it and read the first field
         # of every remaining row (the tag).
         installed: list[str] = [

@@ -81,13 +81,11 @@ class TestInstallOllama:
         monkeypatch.setattr(ia, "has", lambda c: c == "curl")
         monkeypatch.setattr(ia.platform, "system", lambda: "Linux")
 
-        # Stub urllib.urlopen to return a fixed installer script.
+        # Stub osh.http_request to return a fixed installer script.
         class FakeResp:
-            def __init__(self): self._data = b"#!/bin/sh\necho ok\n"
-            def read(self): return self._data
-            def __enter__(self): return self
-            def __exit__(self, *a): return False
-        monkeypatch.setattr(ia.urllib.request, "urlopen", lambda *a, **kw: FakeResp())
+            text = "#!/bin/sh\necho ok\n"
+            def raise_for_status(self): return self
+        monkeypatch.setattr(ia.osh, "http_request", lambda *a, **kw: FakeResp())
 
         # Stub subprocess.run for the ``sh`` invocation; capture stdin.
         seen: dict = {}
@@ -132,20 +130,31 @@ class TestInstallOllama:
 
 class TestDaemonUp:
     def test_true_when_ollama_list_succeeds(self, monkeypatch):
-        monkeypatch.setattr(ia.subprocess, "run",
-                            lambda *a, **kw: _ok_proc())
+        monkeypatch.setattr(ia.osh, "system",
+                            lambda *a, **kw: {"code": 0, "out": "", "err": ""})
         assert ia.daemon_up() is True
+
+    def test_false_when_ollama_list_fails(self, monkeypatch):
+        monkeypatch.setattr(ia.osh, "system",
+                            lambda *a, **kw: {"code": 1, "out": "", "err": "no daemon"})
+        assert ia.daemon_up() is False
+
+    def test_a_real_missing_binary_reads_as_down(self, monkeypatch):
+        # Not mocked: osh.system itself has to raise FileNotFoundError for a
+        # program that is not on PATH, which is what the except relies on.
+        monkeypatch.setenv("PATH", "")
+        assert ia.daemon_up() is False
 
     def test_false_when_missing_binary(self, monkeypatch):
         def boom(*a, **kw):
             raise FileNotFoundError
-        monkeypatch.setattr(ia.subprocess, "run", boom)
+        monkeypatch.setattr(ia.osh, "system", boom)
         assert ia.daemon_up() is False
 
     def test_false_on_timeout(self, monkeypatch):
         def boom(*a, **kw):
             raise subprocess.TimeoutExpired(cmd="ollama", timeout=10)
-        monkeypatch.setattr(ia.subprocess, "run", boom)
+        monkeypatch.setattr(ia.osh, "system", boom)
         assert ia.daemon_up() is False
 
 

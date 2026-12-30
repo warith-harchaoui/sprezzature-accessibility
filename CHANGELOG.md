@@ -2,6 +2,18 @@
 
 All notable changes to sprezzature-accessibility are documented here.
 
+## [Unreleased]
+
+### Changed
+
+- `sprezzature-accessibility-install-alt` finds programs, tells the platforms
+  apart, probes `ollama list` and downloads the Linux installer through
+  os-helper. The ten probes of a starting daemon no longer write ten log lines.
+  The floor rises to `os-helper>=5.1.0`.
+- The prompt loader reads YAML with PyYAML alone, now a declared base
+  dependency. The stdlib fallback parser is gone: os-helper requires PyYAML,
+  so no install of this package lacked it.
+
 ## [1.8.0] — 2026-12-29
 
 ### Changed (breaking)
