@@ -940,6 +940,17 @@ def _length_px(value: str, font_px: float) -> float | None:
     return None
 
 
+def _is_ascii_int(key: str) -> bool:
+    """True when ``key`` is ASCII digits only, the only digits Tailwind reads.
+
+    ``str.isdigit`` alone is true for ``"²"``, which ``int`` then refuses.
+
+    >>> _is_ascii_int("4"), _is_ascii_int("²"), _is_ascii_int("٣")
+    (True, False, False)
+    """
+    return key.isascii() and key.isdigit()
+
+
 def _tw_value(base: str) -> tuple[str, Value] | None:
     """The reading-relevant property a Tailwind utility sets, or ``None``."""
     align = {
@@ -964,7 +975,7 @@ def _tw_value(base: str) -> tuple[str, Value] | None:
         key = base[len("leading-"):]
         if key in _LEADING_RATIOS:
             return "line-height", ("ratio", _LEADING_RATIOS[key])
-        if key.isdigit():
+        if _is_ascii_int(key):
             return "line-height", ("px", int(key) * 4.0)
         if key.startswith("[") and key.endswith("]"):
             parsed = _css_decls(f"line-height:{key[1:-1]}").get("line-height")
@@ -977,7 +988,7 @@ def _tw_font(base: str) -> tuple[float, Value | None] | None:
 
     ``text-sm/6`` (size and line height in one utility) is read too.
     """
-    match = re.fullmatch(r"text-([a-z0-9]+|\[[^\]]+\])(?:/(\d+|\[[^\]]+\]))?", base)
+    match = re.fullmatch(r"text-([a-z0-9]+|\[[^\]]+\])(?:/([0-9]+|\[[^\]]+\]))?", base)
     if match is None:
         return None
     size_key, lead_key = match.group(1), match.group(2)
@@ -992,7 +1003,7 @@ def _tw_font(base: str) -> tuple[float, Value | None] | None:
     else:
         return None
     if lead_key:
-        if lead_key.isdigit():
+        if _is_ascii_int(lead_key):
             lead = ("px", int(lead_key) * 4.0)
         else:
             lead = _css_decls(f"line-height:{lead_key[1:-1]}").get("line-height", lead)
@@ -1631,7 +1642,7 @@ def _tw_width(base: str, font: float, bp: int) -> tuple[str, float] | None:
         return "fraction", int(match.group(1)) / int(match.group(2))
     if base.startswith("w-"):
         key = base[2:]
-        if key.isdigit():
+        if _is_ascii_int(key):
             return "max", int(key) * 4.0
         if key.startswith("[") and key.endswith("]"):
             px = _length_px(key[1:-1], font)
