@@ -4,6 +4,13 @@ All notable changes to sprezzature-accessibility are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- `--check-alt` reviews the alt text that is present, with no model: a file
+  name, a placeholder, a bare word such as "logo", an opening "image of",
+  pixel dimensions, or the same alt as the image beside it. Reported as
+  `alt-poor` beside the 44 rules, which it does not add to.
+
 ### Changed
 
 - `sprezzature-accessibility-install-alt` finds programs, tells the platforms

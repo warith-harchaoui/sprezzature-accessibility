@@ -3452,6 +3452,17 @@ def _build_cli() -> Any:
         ),
     )
     @click.option(
+        "--check-alt",
+        "check_alt",
+        is_flag=True,
+        help=(
+            "Also review the alt text that is present: a file name, a "
+            "placeholder, a bare word such as 'image' or 'logo', an opening "
+            "'image of', pixel dimensions, or the same alt as the image beside "
+            "it. Reported as alt-poor, beside the rules; --fix-alt redrafts."
+        ),
+    )
+    @click.option(
         "--alt-lang",
         "alt_lang",
         default=None,
@@ -3479,6 +3490,7 @@ def _build_cli() -> Any:
         ignore: str,
         fix: bool,
         fix_alt: bool,
+        check_alt: bool,
         alt_lang: str | None,
         dry_run: bool,
     ) -> int:
@@ -3491,6 +3503,7 @@ def _build_cli() -> Any:
             ignore=ignore,
             fix=fix,
             fix_alt=fix_alt,
+            check_alt=check_alt,
             alt_lang=alt_lang,
             dry_run=dry_run,
         )
@@ -3596,6 +3609,10 @@ def _build_cli() -> Any:
         report: list[dict] = []
         for path in paths:
             findings = lint_file(path, ignored)
+            if args.check_alt:
+                from fill_alt import check_alt
+
+                findings = sorted(findings + check_alt(path), key=lambda f: f.line)
             if not findings:
                 continue
             total += len(findings)

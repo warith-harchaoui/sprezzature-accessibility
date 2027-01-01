@@ -205,6 +205,10 @@ sprezzature-accessibility-lint --fix-alt public/
 
 # Idem, avec des textes alternatifs rédigés en français
 sprezzature-accessibility-lint --fix-alt --alt-lang fr public/
+
+# Relire aussi les textes alternatifs présents : un nom de fichier, un texte de
+# remplissage, un « logo » seul, un « image de » en tête, le texte de l'image voisine (alt-poor)
+sprezzature-accessibility-lint --check-alt public/
 ```
 
 `--fix-alt` rédige un texte alternatif pour chaque `<img>` qui n'en a pas, en la

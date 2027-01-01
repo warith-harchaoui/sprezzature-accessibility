@@ -48,13 +48,12 @@ from lint_a11y import (  # noqa: E402
     lint_file,
     read_source,
     tags_on_line,
+    walk,
     write_source,
 )
 
 #: ``lang="…"`` on the ``<html>`` opening tag, base subtag only (``fr-CA`` → ``fr``).
-_HTML_LANG_RE = re.compile(
-    r"""<html\b[^>]*?\blang\s*=\s*["']?([A-Za-z]{2,3})""", re.IGNORECASE
-)
+_HTML_LANG_RE = re.compile(r"""<html\b[^>]*?\blang\s*=\s*["']?([A-Za-z]{2,3})""", re.IGNORECASE)
 
 
 def document_language(raw: str) -> str:
@@ -133,6 +132,97 @@ def _resolve(document: Path, src: str) -> Path | None:
         return None
     candidate = (document.parent / relative).resolve()
     return candidate if candidate.is_file() else None
+
+
+#: Words that name the kind of image rather than what it shows, in English and French.
+_KIND_WORDS = frozenset(
+    "image img picture photo photograph graphic icon logo chart figure screenshot banner "
+    "illustration spacer graphique icône icone capture bannière schéma schema".split()
+)
+#: Text left where the description was meant to go.
+_PLACEHOLDERS = frozenset(
+    {
+        "todo",
+        "tbd",
+        "alt",
+        "alt text",
+        "placeholder",
+        "description",
+        "image description",
+        "untitled",
+        "insert alt",
+        "xxx",
+        "lorem ipsum",
+        "à compléter",
+        "a completer",
+        "texte alternatif",
+    }
+)
+_FILE_NAME = re.compile(
+    r"\.(png|jpe?g|gif|webp|svg|avif|bmp|tiff?)$|^(img|dsc|dscn|image|screenshot|capture)[-_ ]?\d+$",
+    re.IGNORECASE,
+)
+_IMAGE_OF = re.compile(
+    r"^(an? |the )?(image|picture|photo|graphic|screenshot) of\b"
+    r"|^(une? |l[ae] )?(image|photo|illustration|capture) (de|d’|d')",
+    re.IGNORECASE,
+)
+_DIMENSIONS = re.compile(r"\b\d{2,5}\s*[x×]\s*\d{2,5}\b")
+
+
+def poor_alt(alt: str, src: str = "") -> str | None:
+    """Why ``alt`` fails the reader although it is present, or ``None`` when it does not.
+
+    The checks GitHub's accessibility scanner and Sa11y run with no model: a
+    file name, a placeholder, a bare word naming the kind of image, an opening
+    "image of" (a screen reader already says it is an image), pixel
+    dimensions. An empty ``alt`` is a decision (decorative) and passes.
+    """
+    text = " ".join(alt.split())
+    low = text.lower().strip(" .:")
+    if not low:
+        return None
+    name = Path(unquote(src.split("?")[0])).name.lower() if src else ""
+    if (name and low in (name, Path(name).stem)) or _FILE_NAME.search(low):
+        return "it is a file name"
+    if low in _PLACEHOLDERS:
+        return "it is a placeholder"
+    if low in _KIND_WORDS:
+        return "it names the kind of image, not what it shows"
+    if _IMAGE_OF.search(low):
+        return 'it opens with "image of": a screen reader already announces an image'
+    if _DIMENSIONS.search(low):
+        return "it gives pixel dimensions"
+    return None
+
+
+def check_alt(path: Path) -> list[Finding]:
+    """``alt-poor`` findings: an ``alt`` that is there and says nothing, or repeats its neighbour.
+
+    Not one of the lint's rules: it is a review of the words, reported beside
+    them under ``--check-alt``, and ``--fix-alt`` is its repair.
+    """
+    builder = TreeBuilder()
+    builder.feed(read_source(path))
+    builder.close()
+    findings: list[Finding] = []
+    previous: Element | None = None
+    for elem in walk(builder.root):
+        if elem.tag != "img" or "alt" not in elem.attrs:
+            continue
+        alt = elem.attrs.get("alt", "")
+        why = poor_alt(alt, elem.attrs.get("src", ""))
+        if why is None and previous is not None and alt.strip():
+            same = (
+                " ".join(alt.split()).lower()
+                == " ".join(previous.attrs.get("alt", "").split()).lower()
+            )
+            if same and previous.parent is elem.parent:
+                why = "it repeats the alt of the image beside it"
+        if why:
+            findings.append(Finding("alt-poor", elem.line, f'alt="{alt}": {why}.'))
+        previous = elem
+    return findings
 
 
 def _lacks_alt(elem: Element) -> bool:
@@ -222,9 +312,7 @@ def fill_missing_alt(
             "with: pip install 'sprezzature-accessibility'"
         ) from exc
 
-    findings = [
-        f for f in lint_file(path, ignored or set()) if f.rule == "img-missing-alt"
-    ]
+    findings = [f for f in lint_file(path, ignored or set()) if f.rule == "img-missing-alt"]
     if not findings:
         return [], []
 

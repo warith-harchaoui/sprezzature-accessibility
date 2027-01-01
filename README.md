@@ -191,6 +191,10 @@ sprezzature-accessibility-lint --fix-alt public/
 
 # Same, with the alt text written in French
 sprezzature-accessibility-lint --fix-alt --alt-lang fr public/
+
+# Also review the alt text that is there: a file name, a placeholder, a bare
+# "logo", an opening "image of", the alt of the image beside it (alt-poor)
+sprezzature-accessibility-lint --check-alt public/
 ```
 
 `--fix-alt` drafts every `<img>` that has no `alt`, as an informative image, using
