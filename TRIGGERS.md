@@ -60,6 +60,10 @@ tool.
   checks that a caption track is declared; that one writes the WebVTT.
 - **How an interface feels** (the laws of UX (user experience, how using a product feels)): `sprezzature-ux-laws`.
 - **Building the page** in the first place: `sprezzature-ui`.
+- **A link in a sentence that lost its underline**: `sprezzature-ui`
+  (`audit-tells`, `TELL013`), the mirror of `text-underline-not-link` here.
+  This package reports the underline on what is no link; that one reports
+  the link with no underline.
 
 ---
 

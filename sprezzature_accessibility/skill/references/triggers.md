@@ -47,4 +47,5 @@ Not this one when: the question is contrast or colour-blindness (sprezzature-col
 - `figure / chart description`
 - `accessible images`
 - `batch alt text`
+- `underlined text that is not a link`
 
