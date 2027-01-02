@@ -96,7 +96,8 @@ second pass.
 - Exit code 1 on any finding, 0 on a clean run, 2 on a usage error such as a path
   that does not exist, a directory holding no `.html`, `.htm` or `.xhtml` file, or
   an `--ignore` id that is not a rule. A file the lint cannot read also exits 2,
-  in one `Error:` line on stderr. Usable as a pre-commit gate.
+  in one `Error:` line on stderr, as does a file that is not text (a picture).
+  Usable as a pre-commit gate.
 - `--json` prints one envelope, `{"ok": true, "data": {...}, "error": null}`,
   with the findings in `data`. Since 1.8.0, `--format json` is refused.
 - A page saved as UTF-16 or UTF-32 is read by its byte-order mark, and a fix
@@ -274,7 +275,7 @@ make-a11y lint public/                    # the historical spelling of the same 
 
 | What it does | Sub-command | Own command |
 |---|---|---|
-| Lint HTML; `--fix`, `--fix-alt`, `--dry-run`, `--format`, `--ignore`, `--alt-lang`, `--list-rules` | `lint` | `sprezzature-accessibility-lint` |
+| Lint HTML; `--fix`, `--fix-alt`, `--check-alt`, `--dry-run`, `--json`, `--ignore`, `--alt-lang`, `--list-rules` | `lint` | `sprezzature-accessibility-lint` |
 | Emit the comfortable-reading CSS preset (WCAG 1.4.12 spacing, 1.4.8 measure and alignment) | `reading` (or `text-spacing`) | `sprezzature-accessibility-reading` (or `sprezzature-accessibility-text-spacing`) |
 | Draft alt text for one image | `alt` | `sprezzature-accessibility-alt` (alias `make-alt`) |
 | Check the model server the drafter will use (`--ollama` installs one) | `install-alt` | `sprezzature-accessibility-install-alt` |
@@ -312,7 +313,9 @@ turn it into an open proxy. `POST /v1/alt` is the exception: its `src` is a path
 server opens or an `http(s)` URL it fetches, so keep that port on a trusted network; `docker-compose.yml` publishes it on `127.0.0.1` only.
 It answers 502 when the local model cannot be reached, 503 when the install is
 missing the model client, 404 when the image cannot be read, as a file or as a
-URL, and 413 when it is larger than 64 MB. An `ignore` list naming a rule that
+URL, 413 when it is larger than 64 MB. It answers 403 for a path outside the
+folder the server runs in (`SPREZZATURE_ALT_ROOT` names another) or a URL on a
+private network (`SPREZZATURE_ALT_ALLOW_PRIVATE_URLS=1` allows it). An `ignore` list naming a rule that
 does not exist is refused with a 422, and so is an HTML string over ten million
 characters. Interactive documentation is at `/docs`.
 

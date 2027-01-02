@@ -112,7 +112,8 @@ réel.
   d'usage, comme un chemin qui n'existe pas, un répertoire sans fichier `.html`,
   `.htm` ni `.xhtml`, ou un identifiant passé à `--ignore` qui n'est pas une
   règle. Un fichier illisible sort aussi en 2, sur une seule ligne `Error:` dans
-  stderr. Utilisable comme porte de pré-commit.
+  stderr, de même qu'un fichier qui n'est pas du texte (une image). Utilisable
+  comme porte de pré-commit.
 - `--json` imprime une enveloppe, `{"ok": true, "data": {...}, "error": null}`,
   qui range les constats dans `data`. Depuis la 1.8.0, `--format json` est refusé.
 - Une page enregistrée en UTF-16 ou en UTF-32 est lue d'après sa marque d'ordre
@@ -291,7 +292,7 @@ make-a11y lint public/                    # l'orthographe historique de la même
 
 | Ce qu'elle fait | Sous-commande | Commande propre |
 |---|---|---|
-| Lint du HTML ; `--fix`, `--fix-alt`, `--dry-run`, `--format`, `--ignore`, `--alt-lang`, `--list-rules` | `lint` | `sprezzature-accessibility-lint` |
+| Lint du HTML ; `--fix`, `--fix-alt`, `--check-alt`, `--dry-run`, `--json`, `--ignore`, `--alt-lang`, `--list-rules` | `lint` | `sprezzature-accessibility-lint` |
 | Génère le préréglage CSS de lecture confortable (espacement WCAG 1.4.12, longueur de ligne et alignement 1.4.8) | `reading` (ou `text-spacing`) | `sprezzature-accessibility-reading` (ou `sprezzature-accessibility-text-spacing`) |
 | Rédige le texte alternatif d'une image | `alt` | `sprezzature-accessibility-alt` (alias `make-alt`) |
 | Vérifie le serveur de modèles du rédacteur (`--ollama` en installe un) | `install-alt` | `sprezzature-accessibility-install-alt` |
@@ -330,7 +331,9 @@ compte de l'appelant en ferait un proxy ouvert. `POST /v1/alt` fait exception :
 donc gardez ce port sur un réseau de confiance ; `docker-compose.yml` ne le publie que sur `127.0.0.1`. Il répond 502 quand le modèle local
 est injoignable, 503 quand il manque à l'installation le client du modèle, 404
 quand l'image ne peut pas être lue, comme fichier ou comme URL, et 413 quand elle
-dépasse 64 Mo. Une liste `ignore` qui nomme une règle inexistante est refusée par
+dépasse 64 Mo. Il répond 403 pour un chemin hors du dossier où tourne le serveur
+(`SPREZZATURE_ALT_ROOT` en nomme un autre) ou pour une URL d'un réseau privé
+(`SPREZZATURE_ALT_ALLOW_PRIVATE_URLS=1` l'autorise). Une liste `ignore` qui nomme une règle inexistante est refusée par
 un 422, comme une chaîne HTML de plus de dix millions de caractères. La
 documentation interactive est sur `/docs`.
 

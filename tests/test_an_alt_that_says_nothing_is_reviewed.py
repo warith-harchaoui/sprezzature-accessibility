@@ -11,12 +11,14 @@ Author
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import fill_alt  # noqa: E402
 from fill_alt import check_alt, poor_alt  # noqa: E402
 from lint_a11y import ALL_RULES, main  # noqa: E402
 
@@ -61,3 +63,27 @@ def test_the_review_adds_no_rule_and_rides_on_the_lint(tmp_path: Path, capsys) -
     assert main([str(page)]) == 0
     assert main([str(page), "--check-alt"]) == 1
     assert "alt-poor" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("mode", "code"), [("--fix", 1), ("--dry-run", 0)])
+def test_the_review_is_kept_in_the_fix_modes(tmp_path: Path, capsys, mode: str, code: int) -> None:
+    """``--check-alt --fix`` dropped the review and answered ``0 findings remaining``."""
+    page = tmp_path / "p.html"
+    page.write_text(
+        '<html lang="en"><body><img src="x.png" alt="x.png" width="10" height="10"></body></html>'
+    )
+    assert main([str(page), "--check-alt", mode, "--json"]) == code
+    data = json.loads(capsys.readouterr().out)["data"]
+    assert [f["rule"] for f in data["findings"]] == ["alt-poor"]
+    assert data["skipped"] == 1
+
+
+def test_a_preview_does_not_say_it_wrote(tmp_path: Path, capsys, monkeypatch) -> None:
+    draft = fill_alt.Draft(line=1, src="x.png", alt="A lake", context_chars=0)
+    monkeypatch.setattr(fill_alt, "fill_missing_alt", lambda *a, **k: ([draft], []))
+    page = tmp_path / "p.html"
+    page.write_text('<html lang="en"><body><img src="x.png"></body></html>')
+    main([str(page), "--fix-alt", "--dry-run"])
+    assert "1 draft(s) made, none written" in capsys.readouterr().err
+    main([str(page), "--fix-alt"])
+    assert "1 draft(s) written" in capsys.readouterr().err

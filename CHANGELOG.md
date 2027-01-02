@@ -23,10 +23,38 @@ All notable changes to sprezzature-accessibility are documented here.
 
 ### Fixed
 
+- **`--fix` stops the animation it silences.** It added
+  `motion-reduce:transform-none`, under which a spinner still turns for somebody
+  who asked for reduced motion, while the rule read the page as guarded. It now
+  adds `motion-reduce:animate-none`, or `motion-reduce:transition-none` for a
+  transition. A page repaired the old way is reported again.
 - **The package installs on an Intel Mac again.** `mcp` pulls `cryptography`,
   whose last wheel for macOS x86_64 is 48.0.1. Above it, the installer compiled
   Rust sources and the whole install failed. Intel Macs now stop at 48.0.1;
   every other machine takes the latest.
+- `--fix` demotes the `tabindex` of the offending tag alone. It edited the first
+  `tabindex="N"` of the line, so it rewrote a `data-tabindex` and the words of a
+  code sample that quotes the attribute.
+- `--fix` repairs `tabindex=3`, `aria-hidden=true` and `role=presentation`
+  written without quotes, as minified HTML has them. The lint read them and the
+  fixers did not.
+- A file that is not text (a picture, a UTF-16 page with no byte-order mark) exits
+  2 with one `Error:` line. It gave `0 findings` and exit 0 for a page nobody had
+  read.
+- `--json --fix-alt` prints a failed envelope and exits 2 when the model cannot be
+  asked. stdout stayed empty. A missing model client exited 1, the code that
+  means "faults found".
+- `--check-alt` is kept with `--fix`, `--fix-alt` and `--dry-run`, which dropped its
+  findings. Its help no longer says that `--fix-alt` redrafts a poor `alt`:
+  only a missing one is drafted.
+- `--fix-alt --dry-run` says that no draft was written. It said "written".
+- `sprezzature-accessibility-install-alt --help` keeps its examples one per line.
+  `sprezzature-accessibility-alt --help` asks for a star once.
+- `SPREZZATURE_ACCESSIBILITY_PORT=abc` is a usage error for
+  `sprezzature-accessibility-mcp`, not a traceback that hid `--help` too.
+- TRIGGERS.md names `fix_html`, `reading_css` and `--list-rules`, which it said did
+  not exist. The other documents count thirty-eight rules with no fixer, not
+  twenty-one. They also give the 403 of `POST /v1/alt`.
 
 ## [1.8.0] — 2026-12-29
 

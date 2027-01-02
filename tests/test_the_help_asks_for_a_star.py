@@ -47,3 +47,15 @@ def test_the_help_ends_with_the_star_line(name, target, monkeypatch, capsys):
     lines = capsys.readouterr().out.rstrip().splitlines()
     assert lines[-1].strip() == STAR
     assert lines[-2].strip() == ""
+    assert sum(line.strip() == STAR for line in lines) == 1
+
+
+def test_the_examples_of_the_server_check_keep_their_lines(capsys):
+    """Click rewrapped them into one paragraph: nothing in it could be copied and run."""
+    from sprezzature_accessibility_scripts.install_alt_ai import main
+
+    main(["--help"])
+    lines = [line.strip() for line in capsys.readouterr().out.splitlines()]
+    assert "BEST_LLM_BASE_URL=http://localhost:8080 sprezzature-accessibility-install-alt" in lines
+    assert "sprezzature-accessibility-install-alt --ollama" in lines
+    assert any(line.startswith("BEST_LLM_VISION ") for line in lines)

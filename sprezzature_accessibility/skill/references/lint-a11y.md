@@ -34,7 +34,7 @@ sprezzature-accessibility-lint --ignore heading-skip,motion-no-reduce-guard publ
 sprezzature-accessibility-lint --fix --dry-run public/
 ```
 
-Exit code is `0` when no findings, `1` when any finding is present, `2` on a usage error such as a path that does not exist, a directory with no `.html`, `.htm` or `.xhtml` file, or an `--ignore` id that is not a rule, or a file the lint cannot read (one `Error:` line on stderr; with `--json`, an envelope whose `ok` is false). `--list-rules` prints every id with its severity. A page saved as UTF-16 or UTF-32 is read by its byte-order mark. Pipe-friendly for CI.
+Exit code is `0` when no findings, `1` when any finding is present, `2` on a usage error such as a path that does not exist, a directory with no `.html`, `.htm` or `.xhtml` file, or an `--ignore` id that is not a rule, or a file the lint cannot read, a picture included (one `Error:` line on stderr; with `--json`, an envelope whose `ok` is false). `--list-rules` prints every id with its severity. A page saved as UTF-16 or UTF-32 is read by its byte-order mark. Pipe-friendly for CI.
 
 ## Rules
 
@@ -96,7 +96,7 @@ points at.
 Three escape valves:
 
 1. **`--ignore rule-id[,rule-id…]`** for a single run.
-2. **Fix the markup.** Most findings have a one-line fix (add `alt=""`, wrap in `<label>`, add `motion-reduce:transition-none`).
+2. **Fix the markup.** Most findings have a one-line fix (add `alt=""`, wrap in `<label>`, add `motion-reduce:animate-none`).
 3. **File-level suppression** is not supported. It would invite the linter to be silenced for a whole page. Per-element exemption belongs in the markup itself (the `role="button"` + `tabindex` escape for `div-onclick`, for example).
 
 ## CI integration

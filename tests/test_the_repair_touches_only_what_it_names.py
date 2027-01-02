@@ -147,7 +147,16 @@ def test_a_file_with_nothing_to_fix_is_not_written(tmp_path: Path) -> None:
         ),
         (
             '<div class="p-1"><span class="animate-spin">z</span></div>',
-            '<div class="p-1"><span class="animate-spin motion-reduce:transform-none">z</span></div>',
+            '<div class="p-1"><span class="animate-spin motion-reduce:animate-none">z</span></div>',
+        ),
+        (
+            '<a class="transition-all hover:scale-105" href="/">z</a>',
+            '<a class="transition-all hover:scale-105 motion-reduce:transition-none" href="/">z</a>',
+        ),
+        (
+            # What --fix wrote until 2027-01-02: the spinner still turned.
+            '<span class="animate-spin motion-reduce:transform-none">z</span>',
+            '<span class="animate-spin motion-reduce:transform-none motion-reduce:animate-none">z</span>',
         ),
         (
             '<div class="tracking-tight"><p class="tracking-tight m-1">z</p></div>',
@@ -280,3 +289,46 @@ def test_the_mcp_server_announces_its_version_as_a_version() -> None:
     options = mcp.server.create_initialization_options()
     assert options.server_version == __version__
     assert options.instructions == mcp.description
+
+
+# ── The attribute, not its look-alike (2027-01-02) ──────────────────────────
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        '<div data-tabindex="5">x</div><input aria-label="a" {}>',
+        '<p>&lt;b tabindex="3"&gt; breaks the order</p><input aria-label="a" {}>',
+        "<!-- tabindex='7' --><input aria-label='a' {}>",
+    ],
+)
+def test_the_tabindex_fixer_leaves_prose_and_data_attributes_alone(
+    tmp_path: Path, line: str
+) -> None:
+    """It replaced the first ``tabindex="N"`` of the line, a code sample's included."""
+    shell = '<html lang="en">\n{}\n</html>\n'
+    fixed, remaining = _fix(tmp_path, shell.format(line.format('tabindex="3"')).encode())
+    assert fixed.decode() == shell.format(line.format('tabindex="0"'))
+    assert remaining == []
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("<input aria-label=a tabindex=3>", "<input aria-label=a tabindex=0>"),
+        ("<button aria-hidden=true>x</button>", "<button>x</button>"),
+        ('<button ARIA-HIDDEN="true">x</button>', "<button>x</button>"),
+        (
+            '<img src=a alt="" role=presentation width=1 height=1>',
+            '<img src=a alt="" width=1 height=1>',
+        ),
+    ],
+)
+def test_an_attribute_without_quotes_is_repaired_too(
+    tmp_path: Path, before: str, after: str
+) -> None:
+    """Minified HTML drops the quotes: the lint read it, the fixers did not."""
+    shell = '<html lang="en">\n{}\n</html>\n'
+    fixed, remaining = _fix(tmp_path, shell.format(before).encode())
+    assert fixed.decode() == shell.format(after)
+    assert remaining == []

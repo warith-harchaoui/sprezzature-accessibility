@@ -200,7 +200,8 @@ def check_alt(path: Path) -> list[Finding]:
     """``alt-poor`` findings: an ``alt`` that is there and says nothing, or repeats its neighbour.
 
     Not one of the lint's rules: it is a review of the words, reported beside
-    them under ``--check-alt``, and ``--fix-alt`` is its repair.
+    them under ``--check-alt``. ``--fix-alt`` does not rewrite these: it drafts
+    the ``alt`` that is missing, and leaves one a person wrote.
     """
     builder = TreeBuilder()
     builder.feed(read_source(path))

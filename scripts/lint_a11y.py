@@ -85,6 +85,9 @@ Rule catalogue
 ``text-underline-not-link`` Underlined text that is not a link (BDA).
 ========================  =====================================================
 
+The other seventeen come from the Vercel Web Interface Guidelines; they are in
+``references/lint-rules.md`` with the rest. ``--list-rules`` prints every id.
+
 Output
 ------
 Plain-text report by default; use ``--json`` for one JSON envelope ``{ok, data, error}``.
@@ -523,23 +526,26 @@ def check_dialog_close(root: Element) -> list[Finding]:
     return findings
 
 
+def _has_positive_tabindex(elem: Element) -> bool:
+    """An element whose ``tabindex`` is a whole number of 1 or more."""
+    try:
+        return int(elem.attrs.get("tabindex", "")) >= 1
+    except ValueError:
+        return False
+
+
 def check_tabindex_positive(root: Element) -> list[Finding]:
     """Rule ``tabindex-positive``: ``tabindex`` ≥ 1 is an anti-pattern."""
     findings: list[Finding] = []
     for elem in walk(root):
-        raw = elem.attrs.get("tabindex", "").strip()
-        if not raw:
+        if not _has_positive_tabindex(elem):
             continue
-        try:
-            value = int(raw)
-        except ValueError:
-            continue
-        if value >= 1:
-            findings.append(Finding(
-                rule="tabindex-positive",
-                line=elem.line,
-                message=f"<{elem.tag} tabindex=\"{value}\">: positive tabindex breaks DOM order.",
-            ))
+        value = int(elem.attrs["tabindex"])
+        findings.append(Finding(
+            rule="tabindex-positive",
+            line=elem.line,
+            message=f"<{elem.tag} tabindex=\"{value}\">: positive tabindex breaks DOM order.",
+        ))
     return findings
 
 
@@ -633,7 +639,6 @@ _COLOR_STATE_PAT: re.Pattern[str] = re.compile(
 _MOTION_PAT: re.Pattern[str] = re.compile(
     r"\b(animate-(?:spin|ping|pulse|bounce)|transition-transform|transition-all)\b"
 )
-_MOTION_REDUCE_PAT: re.Pattern[str] = re.compile(r"motion-reduce:")
 _TIGHT_TRACKING_PAT: re.Pattern[str] = re.compile(r"\btracking-tight(?:er)?\b")
 
 #: Type big enough to be display rather than running text. Tailwind's scale
@@ -698,22 +703,33 @@ def check_color_only_state(root: Element) -> list[Finding]:
     return findings
 
 
-def _animates_unguarded(elem: Element) -> bool:
-    """An animation class with no ``motion-reduce:`` peer on the same element.
+def _missing_motion_guards(cls: str) -> list[str]:
+    """The ``motion-reduce:`` classes that would stop what ``cls`` animates.
 
     An animation written ``motion-safe:animate-spin`` runs only when the
     visitor has not asked for reduced motion: it is the opt-in form, safer
-    than a ``motion-reduce:`` peer, and needs no guard. Only an animation
-    class without the ``motion-safe:`` variant counts.
+    than a ``motion-reduce:`` peer, and needs no guard. Any peer silences the
+    rule but one: ``motion-reduce:transform-none`` leaves a keyframe animation
+    running (measured in Chrome, 2027-01-02), and ``--fix`` used to write it.
     """
-    cls: str = elem.attrs.get("class", "")
-    if _MOTION_REDUCE_PAT.search(cls):
-        return False
+    guards = {t.split(":")[-1] for t in cls.split() if "motion-reduce" in t.split(":")[:-1]}
+    missing: list[str] = []
     for token in cls.split():
         *variants, base = token.split(":")
-        if _MOTION_PAT.fullmatch(base) and "motion-safe" not in variants:
-            return True
-    return False
+        if not _MOTION_PAT.fullmatch(base) or "motion-safe" in variants:
+            continue
+        keyframes = base.startswith("animate-")
+        if guards - {"transform-none"} if keyframes else guards:
+            continue
+        guard = f"motion-reduce:{'animate' if keyframes else 'transition'}-none"
+        if guard not in missing:
+            missing.append(guard)
+    return missing
+
+
+def _animates_unguarded(elem: Element) -> bool:
+    """An animation class with no ``motion-reduce:`` peer that stops it."""
+    return bool(_missing_motion_guards(elem.attrs.get("class", "")))
 
 
 def check_motion_reduce(root: Element) -> list[Finding]:
@@ -2297,11 +2313,12 @@ def check_input_type_generic(root: Element) -> list[Finding]:
             continue
         if elem.attrs.get("inputmode", "").strip().lower() == wanted:
             continue
+        article = "an" if wanted == "email" else "a"
         findings.append(Finding(
             rule="input-type-generic",
             line=elem.line,
             message=(
-                f'<input type="text"> collects a {wanted} value: use type="{wanted}" for '
+                f'<input type="text"> collects {article} {wanted} value: use type="{wanted}" for '
                 "the matching on-screen keyboard and the browser's own check."
             ),
         ))
@@ -2893,6 +2910,20 @@ _TAG_RE: re.Pattern[str] = re.compile(r"""<[a-zA-Z][\w:-]*(?:[^<>"']|"[^"]*"|'[^
 _CLASS_ATTR_RE: re.Pattern[str] = re.compile(r"""(?<![-\w])class=(["'])((?:(?!\1).)*)\1""")
 
 
+#: The two attributes ``--fix`` removes, with or without quotes: minified HTML
+#: writes ``aria-hidden=true``, which the rules read like the quoted form.
+_ROLE_PRESENTATION_RE: re.Pattern[str] = re.compile(
+    r"""\s+role\s*=\s*(["']?)presentation\1(?=[\s/>]|$)""", re.IGNORECASE
+)
+_ARIA_HIDDEN_RE: re.Pattern[str] = re.compile(
+    r"""\s+aria-hidden\s*=\s*(["']?)true\1(?=[\s/>]|$)""", re.IGNORECASE
+)
+#: The ``tabindex`` of one tag with its value, and not ``data-tabindex``.
+_TABINDEX_RE: re.Pattern[str] = re.compile(
+    r"""(?<![-\w:])(tabindex\s*=\s*(["']?)\s*)\d+""", re.IGNORECASE
+)
+
+
 #: Byte-order marks, longest first: the UTF-32 LE mark begins with the UTF-16
 #: LE one. Each maps to the codec that decodes the rest *and keeps the mark as
 #: U+FEFF*, so the text written back carries the same bytes it came with.
@@ -2919,10 +2950,30 @@ def source_encoding(head: bytes) -> str:
     return "utf-8"
 
 
+#: How much of a file is searched for a NUL: git's own test for a binary file.
+_BINARY_HEAD: int = 8000
+
+
+def _text_encoding(path: Path, head: bytes) -> str:
+    """:func:`source_encoding` of ``head``, or ``ValueError`` when it is not text.
+
+    A picture, or a UTF-16 page saved without its mark, decodes to characters
+    no tag is made of: the lint answered ``0 findings`` and exit 0 for a page
+    it had not read. Every such file holds a NUL near its start.
+    """
+    encoding = source_encoding(head)
+    if encoding == "utf-8" and b"\0" in head[:_BINARY_HEAD]:
+        raise ValueError(
+            f"{path} is not a text page: it holds NUL bytes, as a binary file "
+            "does, or a UTF-16 page saved without its byte-order mark"
+        )
+    return encoding
+
+
 def _file_encoding(path: Path) -> str:
-    """:func:`source_encoding` of the file at ``path``."""
+    """:func:`_text_encoding` of the file at ``path``."""
     with path.open("rb") as handle:
-        return source_encoding(handle.read(4))
+        return _text_encoding(path, handle.read(_BINARY_HEAD))
 
 
 def read_source(path: Path) -> str:
@@ -3054,33 +3105,30 @@ def _fix_img_redundant_aria(lines: list[str], finding: Finding) -> bool:
     """Strip redundant ``role="presentation"`` / ``aria-hidden="true"`` from <img alt="">."""
 
     def edit(tag: str) -> str:
-        tag = re.sub(r'\s+role=["\']presentation["\']', "", tag, count=1)
-        return re.sub(r'\s+aria-hidden=["\']true["\']', "", tag, count=1)
+        return _ARIA_HIDDEN_RE.sub("", _ROLE_PRESENTATION_RE.sub("", tag, count=1), count=1)
 
     return _edit_offending_tag(lines, finding, _has_redundant_aria, edit)
 
 
 def _fix_tabindex_positive(lines: list[str], finding: Finding) -> bool:
-    """Demote ``tabindex="N>0"`` to ``tabindex="0"`` (preserves focusability)."""
-    idx: int = finding.line - 1
-    if not (0 <= idx < len(lines)):
-        return False
-    line: str = lines[idx]
-    new_line: str = re.sub(
-        r'tabindex=(["\'])(?:[1-9]\d*)\1', r'tabindex=\g<1>0\1',
-        line, count=1,
-    )
-    if new_line == line:
-        return False
-    lines[idx] = new_line
-    return True
+    """Demote ``tabindex="N>0"`` to ``tabindex="0"`` (preserves focusability).
+
+    On the offending tag alone. It used to edit the first ``tabindex="N"`` of
+    the line, so a ``data-tabindex`` or a code sample that quotes the attribute
+    was rewritten, and the page's own words changed.
+    """
+
+    def edit(tag: str) -> str:
+        return _TABINDEX_RE.sub(r"\g<1>0", tag, count=1)
+
+    return _edit_offending_tag(lines, finding, _has_positive_tabindex, edit)
 
 
 def _fix_aria_hidden_interactive(lines: list[str], finding: Finding) -> bool:
     """Strip ``aria-hidden="true"`` from an interactive element."""
 
     def edit(tag: str) -> str:
-        return re.sub(r'\s+aria-hidden=["\']true["\']', "", tag, count=1)
+        return _ARIA_HIDDEN_RE.sub("", tag, count=1)
 
     return _edit_offending_tag(lines, finding, _hides_a_focusable_control, edit)
 
@@ -3092,7 +3140,7 @@ def _fix_motion_reduce_guard(lines: list[str], finding: Finding) -> bool:
         m = _CLASS_ATTR_RE.search(tag)
         if m is None:
             return tag
-        new_classes: str = " ".join([*m.group(2).split(), "motion-reduce:transform-none"])
+        new_classes: str = " ".join([*m.group(2).split(), *_missing_motion_guards(m.group(2))])
         return tag[: m.start(2)] + new_classes + tag[m.end(2) :]
 
     return _edit_offending_tag(lines, finding, _animates_unguarded, edit)
@@ -3322,9 +3370,14 @@ def lint_file(path: Path, ignored: set[str] | None = None) -> list[Finding]:
     -------
     list of Finding
         All findings from the enabled rules, deduplicated by (rule, line).
+
+    Raises
+    ------
+    ValueError
+        When the file is not text (see :func:`_text_encoding`).
     """
     data = path.read_bytes()
-    return lint_html(data.decode(source_encoding(data[:4]), errors="ignore"), ignored)
+    return lint_html(data.decode(_text_encoding(path, data), errors="ignore"), ignored)
 
 
 #: File name endings read as HTML when a directory is linted, compared
@@ -3367,7 +3420,7 @@ def _build_cli() -> Any:
     """
     import click
     from _click import FormatChoice, sprezzature_command
-    from os_helper.envelope import emit
+    from os_helper.envelope import emit, fail
 
     def _list_rules(ctx: click.Context, _param: click.Parameter, value: bool) -> None:
         """Print every rule id with its severity, then stop (``--list-rules``)."""
@@ -3430,8 +3483,8 @@ def _build_cli() -> Any:
             "Apply safe mechanical fixes in place: add lang to <html>, "
             "strip redundant role/aria-hidden from decorative <img alt=''>, "
             "demote tabindex>0 to 0, strip aria-hidden from interactive "
-            "elements, append motion-reduce:transform-none to animated "
-            "elements, strip tracking-tight/tighter from body text. "
+            "elements, append motion-reduce:animate-none (or transition-none) "
+            "to animated elements, strip tracking-tight/tighter from body text. "
             "Rules without a fixer (empty button, missing "
             "label, heading skip, etc.) are passed through honestly. "
             "Idempotent."
@@ -3459,7 +3512,8 @@ def _build_cli() -> Any:
             "Also review the alt text that is present: a file name, a "
             "placeholder, a bare word such as 'image' or 'logo', an opening "
             "'image of', pixel dimensions, or the same alt as the image beside "
-            "it. Reported as alt-poor, beside the rules; --fix-alt redrafts."
+            "it. Reported as alt-poor, beside the rules. No fixer rewrites it: "
+            "--fix-alt drafts only the alt that is missing."
         ),
     )
     @click.option(
@@ -3524,6 +3578,9 @@ def _build_cli() -> Any:
                 f"no HTML file (*.html, *.htm, *.xhtml) under {args.target}"
             )
 
+        if args.check_alt:
+            from fill_alt import check_alt as check_alt_text
+
         # ── Drafting pass ─────────────────────────────────────────────────
         # Runs before the mechanical pass so the alt it writes is visible to the
         # lint that follows: an image that now has alt="" would be reported as a
@@ -3534,9 +3591,21 @@ def _build_cli() -> Any:
 
             drafted = 0
             for path in paths:
-                drafts, unreachable = fill_missing_alt(
-                    path, ignored, lang=args.alt_lang, dry_run=args.dry_run
-                )
+                try:
+                    drafts, unreachable = fill_missing_alt(
+                        path, ignored, lang=args.alt_lang, dry_run=args.dry_run
+                    )
+                except SystemExit:
+                    # The drafter has written the reason on stderr and exits
+                    # with its own code, 2 or 1. Here 1 means "faults found",
+                    # and --json owes its caller an envelope.
+                    if as_json:
+                        fail(
+                            "RuntimeError",
+                            f"no alt text drafted for {path}: the vision model "
+                            f"could not be asked; stderr says why",
+                        )
+                    return 2
                 drafted += len(drafts)
                 for draft in drafts:
                     sys.stderr.write(
@@ -3549,8 +3618,9 @@ def _build_cli() -> Any:
                         f"missing, or the tag spans lines\n"
                     )
             if drafted:
+                outcome = "made, none written" if args.dry_run else "written"
                 sys.stderr.write(
-                    f"{drafted} draft(s) written. They are drafts: a model cannot "
+                    f"{drafted} draft(s) {outcome}. They are drafts: a model cannot "
                     f"know that the photograph on the About page is the founder. "
                     f"Read them before committing.\n"
                 )
@@ -3568,6 +3638,10 @@ def _build_cli() -> Any:
                 applied, skipped, remaining = fix_file(
                     path, ignored, dry_run=args.dry_run
                 )
+                if args.check_alt:
+                    poor = check_alt_text(path)
+                    skipped += len(poor)
+                    remaining = sorted(remaining + poor, key=lambda f: f.line)
                 total_applied += applied
                 total_skipped += skipped
                 total_remaining.extend(remaining)
@@ -3610,9 +3684,7 @@ def _build_cli() -> Any:
         for path in paths:
             findings = lint_file(path, ignored)
             if args.check_alt:
-                from fill_alt import check_alt
-
-                findings = sorted(findings + check_alt(path), key=lambda f: f.line)
+                findings = sorted(findings + check_alt_text(path), key=lambda f: f.line)
             if not findings:
                 continue
             total += len(findings)

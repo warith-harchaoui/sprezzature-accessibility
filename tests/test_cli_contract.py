@@ -68,6 +68,43 @@ def test_an_unreadable_file_is_a_failed_envelope_and_one_line(
     assert err.strip().splitlines() == [f"Error: OSError: cannot read {tmp_path / 'p.html'}"]
 
 
+@pytest.mark.parametrize("code", [1, 2])
+def test_a_drafter_that_stops_is_a_failed_envelope_and_exit_two(
+    tmp_path, capsys, monkeypatch, code
+) -> None:
+    """The drafter explains itself on stderr and exits: 2 with no server, 1 with no client.
+
+    ``--json`` then printed nothing at all, and exit 1 is the lint's "faults found".
+    """
+    import fill_alt
+
+    def no_model(*_args: object, **_kwargs: object) -> tuple[list, list]:
+        raise SystemExit(code)
+
+    monkeypatch.setattr(fill_alt, "fill_missing_alt", no_model)
+    assert lint_a11y.main(["--json", "--fix-alt", str(_page(tmp_path, FAULTY))]) == 2
+    envelope = json.loads(capsys.readouterr().out)
+    assert envelope["ok"] is False and envelope["data"] is None
+    assert "no alt text drafted" in envelope["error"]["message"]
+
+
+@pytest.mark.parametrize("flags", [[], ["--fix"], ["--json"]])
+@pytest.mark.parametrize(
+    "content",
+    [b"\xff\xd8\xff\xe0\x00\x10JFIF\x00", FAULTY.encode("utf-16-le")],
+    ids=["a JPEG", "UTF-16 with no mark"],
+)
+def test_a_file_that_is_not_text_is_not_a_clean_page(tmp_path, capsys, content, flags) -> None:
+    """Nothing parsed, so the lint said ``0 findings`` and exited 0."""
+    page = tmp_path / "p.html"
+    page.write_bytes(content)
+    assert lint_a11y.main([*flags, str(page)]) == 2
+    out, err = capsys.readouterr()
+    assert err.startswith("Error: ValueError: ") and "not a text page" in err
+    assert page.read_bytes() == content
+    assert ("--json" in flags) == bool(out)
+
+
 def test_an_unwritable_output_is_one_line_and_exit_one(tmp_path, capsys) -> None:
     target = tmp_path / "missing-dir" / "reading.css"
     assert text_spacing_preset.main(["--out", str(target)]) == 1

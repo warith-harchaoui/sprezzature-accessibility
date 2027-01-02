@@ -55,7 +55,7 @@ Its `ok` field says that the lint ran. The findings sit in `data`.
 }
 ```
 
-A lint that could not run (an unreadable file) prints `"ok": false` with the
+A lint that could not run (an unreadable file, a picture) prints `"ok": false` with the
 error in `error`, one `Error:` line on stderr, then exits 2.
 
 ## Ignore specific rules
@@ -83,16 +83,17 @@ Rules with a fixer: `html-missing-lang`, `img-redundant-aria`,
 `tabindex-positive`, `aria-hidden-interactive`, `motion-no-reduce-guard`,
 `body-text-tracking-tight`.
 
-The other twenty-one need a content decision and are reported, not fixed:
+The other thirty-eight need a person's decision and are reported, not fixed:
 `img-missing-alt` (see `--fix-alt` below), `a-missing-href`, `a-empty`,
 `button-empty`, `div-onclick`, `input-missing-label`, `dialog-missing-close`,
 `heading-skip`, `color-only-state`, the five media rules
 (`video-missing-captions`, `audio-missing-transcript`, `track-missing-srclang`,
-`media-missing-controls`, `media-autoplay-sound`), and the seven reading rules
+`media-missing-controls`, `media-autoplay-sound`), the seven reading rules
 (`body-text-justified`, `body-text-centered-long`, `body-text-italic-long`,
 `body-text-all-caps-long`, `body-text-leading-tight`, `body-text-line-too-long`,
-`text-underline-not-link`): realigning or re-measuring a page is a design
-decision, and the reading preset below is their make-side answer.
+`text-underline-not-link`), the seventeen rules from the Vercel Web Interface
+Guidelines. Realigning or re-measuring a page is a design decision. The reading
+preset below is the make-side answer to the reading rules.
 
 ## Reading for dyslexic readers
 

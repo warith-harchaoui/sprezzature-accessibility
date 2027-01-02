@@ -153,7 +153,8 @@ same arguments except `vocabulary`.
 `POST /v1/alt` (MCP tool `draft_alt_text`) takes `src`, `kind`, `lang`, `context`, `resize`, `model`, `vocabulary` and `long`. It returns
 `alt`, `long`, `lang`, `kind` and `draft` (always true). `src` is a path the server opens or an `http(s)` URL it fetches, so keep the port
 on a trusted network (`docker-compose.yml` publishes it on `127.0.0.1` only). The route answers 502 when the model cannot be reached, 503
-when the model client is missing from the install, 404 when the image cannot be read as a file or as a URL. Many model servers refuse calls
+when the model client is missing from the install, 404 when the image cannot be read as a file or as a URL. It answers 403 for a path outside the
+folder the server runs in (`SPREZZATURE_ALT_ROOT` names another) or a URL on a private network (`SPREZZATURE_ALT_ALLOW_PRIVATE_URLS=1` allows it). Many model servers refuse calls
 from a web page on another site (CORS, Cross-Origin Resource Sharing, the permission a server gives such a page). This route is the proxy to
 put in front of one.
 

@@ -145,7 +145,9 @@ else:
         )
 
         host_default = os.environ.get("SPREZZATURE_ACCESSIBILITY_HOST", "127.0.0.1")
-        port_default = int(os.environ.get("SPREZZATURE_ACCESSIBILITY_PORT", "8000"))
+        # Kept as text: click converts it with --port's own type, so a value
+        # that is no number is a usage error and not a traceback before --help.
+        port_default = os.environ.get("SPREZZATURE_ACCESSIBILITY_PORT", "8000")
 
         @sprezzature_command(
             name="sprezzature-accessibility-mcp",

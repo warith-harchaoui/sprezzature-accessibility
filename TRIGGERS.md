@@ -72,12 +72,12 @@ tool.
 | Tool | The request it answers |
 |---|---|
 | `lint_html` (lint) | "Is this markup accessible?" Findings with rule id, line, severity, from the source alone. |
-| `lint --fix` | "Fix what can be fixed safely." Six mechanical repairs, idempotent, offline. |
+| `fix_html` (lint --fix) | "Fix what can be fixed safely." Six mechanical repairs, idempotent, offline. |
 | `lint --fix-alt` | "Write the missing alt texts in this page." Drafts each one from the image and the text around it. |
-| `list_rules` | "What do you check?" Every rule id and its severity. Ask before using `ignore`: an unknown id is silently ignored. |
+| `list_rules` | "What do you check?" Every rule id and its severity. Ask before using `ignore`: an unknown id is refused. |
 | `list_kinds` | "Which image purpose is this?" The six purposes, each with what it is for. |
 | `draft_alt_text` (alt) | "Describe this image as alt text." One image, one declared purpose, optional long description. |
-| reading (alias text-spacing) | "Give readers a comfortable-reading toggle", "make this page easier for dyslexic readers". Emits the reading preset in CSS (Cascading Style Sheets, the rules that set a page's colours, fonts and spacing) into the project: WCAG 1.4.12 spacing, lines of 70 characters, start-aligned, upright, in their own case. |
+| `reading_css` (reading, alias text-spacing) | "Give readers a comfortable-reading toggle", "make this page easier for dyslexic readers". Emits the reading preset in CSS (Cascading Style Sheets, the rules that set a page's colours, fonts and spacing) into the project: WCAG 1.4.12 spacing, lines of 70 characters, start-aligned, upright, in their own case. |
 | install-alt | "The drafter cannot reach a model." Checks the OpenAI-compatible server at `BEST_LLM_BASE_URL`; `--ollama` installs Ollama when none answers. |
 | `health` | "Is the server up?" Use only to diagnose a connection. |
 
@@ -98,12 +98,12 @@ programs) the MCP server sits on. The MCP tool name is the route's `operation_id
 | Job | CLI | MCP tool | HTTP route |
 |---|---|---|---|
 | Lint markup | `sprezzature-accessibility-lint <file-or-dir>` | `lint_html` (takes a string) | `POST /v1/lint` |
-| Repair mechanically | `sprezzature-accessibility-lint --fix <file-or-dir>` | *(not an MCP tool)* | *(none)* |
+| Repair mechanically | `sprezzature-accessibility-lint --fix <file-or-dir>` | `fix_html` (takes a string) | `POST /v1/fix` |
 | Draft every missing alt in a page | `sprezzature-accessibility-lint --fix-alt <file-or-dir>` | *(not an MCP tool)* | *(none)* |
-| List the rules | *(no flag; see `references/lint-rules.md`)* | `list_rules` | `GET /v1/rules` |
+| List the rules | `sprezzature-accessibility-lint --list-rules` | `list_rules` | `GET /v1/rules` |
 | List the image purposes | `sprezzature-accessibility-alt --help` (the `--kind` choices) | `list_kinds` | `GET /v1/kinds` |
 | Draft alt text for one image | `sprezzature-accessibility-alt --kind <purpose> <image>` | `draft_alt_text` | `POST /v1/alt` |
-| Reading CSS preset | `sprezzature-accessibility-reading` (or `sprezzature-accessibility-text-spacing`) | *(not an MCP tool)* | *(none)* |
+| Reading CSS preset | `sprezzature-accessibility-reading` (or `sprezzature-accessibility-text-spacing`) | `reading_css` | `POST /v1/reading-css` |
 | Install the model | `sprezzature-accessibility-install-alt` | *(not an MCP tool)* | *(none)* |
 | Liveness | *(none)* | `health` | `GET /health` |
 | Which tools run here | `sprezzature-accessibility tools` | *(not an MCP tool)* | *(none)* |
@@ -119,9 +119,9 @@ FastAPI app. The skill an agent reads ships inside the package, at
 `--install` copies it into `~/.claude/skills` and `--agent opencode` into
 `~/.opencode/skills`.
 
-The jobs that write files (`--fix`, `--fix-alt`, the reading CSS, the model
-install) are command-line only. They change a project or a machine, and a tool that
-returned the result for an agent to paste would be the worse half of that.
+The jobs that write files (`--fix` and `--fix-alt` in place, the model install) are
+command-line only, because they change a project or a machine. `fix_html` and
+`reading_css` return text and write nothing.
 
 ---
 

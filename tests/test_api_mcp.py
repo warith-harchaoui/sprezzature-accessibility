@@ -232,3 +232,19 @@ def test_a_broken_install_is_not_a_dead_daemon_over_http(
     response = TestClient(api.app).post("/v1/alt", json={"src": "a.png", "lang": "en"})
     assert response.status_code == status
     assert said in response.json()["detail"]
+
+
+def test_a_port_that_is_no_number_is_a_usage_error(monkeypatch, capsys) -> None:
+    """``int()`` on the environment variable raised before ``--help`` could answer."""
+    from sprezzature_accessibility.mcp import main
+
+    monkeypatch.setenv("SPREZZATURE_ACCESSIBILITY_PORT", "abc")
+    with pytest.raises(SystemExit) as stop:
+        main([])
+    assert stop.value.code == 2
+    assert "'abc' is not a valid integer" in capsys.readouterr().err
+    try:  # click returns from --help or exits on it, depending on its version
+        code = main(["--help"])
+    except SystemExit as shown:
+        code = shown.code
+    assert code == 0

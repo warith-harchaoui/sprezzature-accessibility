@@ -49,7 +49,6 @@ from sprezzature_accessibility import _contract
         "  sprezzature-accessibility-alt --kind informative photo.jpg\n"
         "  sprezzature-accessibility-alt --kind functional --context 'Submit form' icon.png\n"
         "  sprezzature-accessibility-alt --kind complex --in docs/chart.md chart.png\n"
-        "\n⭐️ on GitHub: https://github.com/warith-harchaoui/sprezzature-accessibility\n"
     ),
 )
 @click.argument("src")

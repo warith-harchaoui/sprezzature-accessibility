@@ -399,14 +399,15 @@ else:
             "Ollama, a cloud provider. With --ollama, and no server answering, "
             "install Ollama (Homebrew / official installer / winget), start "
             "it and pull the model.\n\n"
-            "Env vars:\n"
+            # ``\b`` keeps the lines apart: click rewraps a paragraph otherwise.
+            "\b\nEnv vars:\n"
             "  BEST_LLM_BASE_URL  Server address (default: "
             "http://localhost:11434; OLLAMA_URL read as a legacy alias).\n"
             "  BEST_LLM_VISION    Vision model id (default: mistral-5-nano).\n"
             "  BEST_LLM_API_KEY   Bearer token, for a server that wants one."
         ),
         epilog=(
-            "Examples:\n"
+            "\b\nExamples:\n"
             "  BEST_LLM_BASE_URL=http://localhost:8080 "
             "sprezzature-accessibility-install-alt\n"
             "  sprezzature-accessibility-install-alt --ollama\n"

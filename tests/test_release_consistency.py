@@ -136,6 +136,22 @@ def test_quoted_rule_count_matches_the_linter(relative_path: str) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "relative_path", ("EXAMPLES.md", "sprezzature_accessibility/skill/SKILL.md")
+)
+def test_the_count_of_rules_without_a_fixer_is_the_linters(relative_path: str) -> None:
+    """Both said "the other twenty-one" after the linter grew from 27 rules to 44."""
+    import sys
+
+    sys.path.insert(0, str(REPO_ROOT / "scripts"))
+    from lint_a11y import ALL_RULES, RULE_FIXERS
+
+    text = (REPO_ROOT / relative_path).read_text(encoding="utf-8")
+    assert len(ALL_RULES) - len(RULE_FIXERS) == 38
+    assert re.search(r"\bthirty-eight\b", text), relative_path
+    assert "twenty-one" not in text, relative_path
+
+
 def test_the_documented_rule_tables_list_every_rule() -> None:
     """A rule the linter runs and no document names is a rule nobody expects.
 
