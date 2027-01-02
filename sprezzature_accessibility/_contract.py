@@ -51,8 +51,12 @@ class Command(click.Command):
     def parse_args(self, ctx: click.Context, args: list[str]) -> list[str]:
         # Read from the raw arguments, as the group does: the flag's own name
         # differs from one command to the next.
-        ctx.meta[_JSON_MODE] = self.json_by_default or "--json" in args
-        return super().parse_args(ctx, args)
+        as_json = ctx.meta[_JSON_MODE] = self.json_by_default or "--json" in args
+        try:
+            return super().parse_args(ctx, args)
+        except click.UsageError as exc:  # raised before ``invoke`` is reached
+            _fail(as_json, type(exc).__name__, exc.format_message())
+            raise
 
     def invoke(self, ctx: click.Context) -> Any:
         as_json = bool(ctx.meta.get(_JSON_MODE))
