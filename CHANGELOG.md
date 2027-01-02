@@ -21,6 +21,13 @@ All notable changes to sprezzature-accessibility are documented here.
   dependency. The stdlib fallback parser is gone: os-helper requires PyYAML,
   so no install of this package lacked it.
 
+### Fixed
+
+- **The package installs on an Intel Mac again.** `mcp` pulls `cryptography`,
+  whose last wheel for macOS x86_64 is 48.0.1. Above it, the installer compiled
+  Rust sources and the whole install failed. Intel Macs now stop at 48.0.1;
+  every other machine takes the latest.
+
 ## [1.8.0] — 2026-12-29
 
 ### Changed (breaking)
