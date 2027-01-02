@@ -2,7 +2,7 @@
 
 All notable changes to sprezzature-accessibility are documented here.
 
-## [Unreleased]
+## [1.9.0] — unreleased
 
 ### Added
 

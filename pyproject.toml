@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sprezzature-accessibility"
-version = "1.8.0"
+version = "1.9.0"
 description = "Static HTML accessibility linter: 44 WCAG/WAI rules decidable from source, time-based media and reading for dyslexic readers included, CI-ready; drafts the missing alt text with a local vision model."
 readme = "README.md"
 # A floor only, never a ceiling (suite rule, 2026-12-29). From 2026-11-02 to

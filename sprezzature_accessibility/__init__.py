@@ -29,7 +29,7 @@ halves of one job, and splitting them across two packages meant the
 audit could only ever say what was wrong.
 """
 
-__version__ = "1.8.0"
+__version__ = "1.9.0"
 __author__ = "Warith HARCHAOUI"
 __email__ = "warithmetics@deraison.ai"
 __license__ = "BSD-3-Clause"
